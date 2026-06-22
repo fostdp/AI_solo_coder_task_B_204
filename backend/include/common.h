@@ -196,6 +196,7 @@ struct RollerStoneProperties {
     double breakage_efficiency_factor;
     double surface_roughness;
     double compressive_strength;
+    std::string data_source;
 };
 
 enum class EquipmentType {
@@ -219,6 +220,9 @@ struct EquipmentProperties {
     bool has_multiple_rollers;
     uint32_t roller_count;
     RollerStoneType default_stone;
+    std::string standard_source;
+    std::string capacity_unit;
+    std::string speed_unit;
 };
 
 struct StoneComparisonEntry {
@@ -268,6 +272,23 @@ struct ParallelMillConfig {
     double feed_rate_kg_per_hour;
     GrainSizeDistribution feed_distribution;
     double target_fineness;
+    enum class LoadDistributionMethod {
+        UNIFORM,
+        BY_CAPACITY,
+        BY_GAP_ADJUSTMENT
+    };
+    LoadDistributionMethod load_distribution_method;
+    double max_imbalance_tolerance;
+};
+
+struct PerMillLoad {
+    uint32_t mill_id;
+    double feed_rate_tph;
+    double actual_gap;
+    double actual_speed;
+    double throughput_tph;
+    double energy_kwh;
+    double efficiency;
 };
 
 struct ParallelMillResult {
@@ -282,6 +303,9 @@ struct ParallelMillResult {
     double capacity_utilization;
     double optimum_mill_count;
     std::string recommendation;
+    std::vector<PerMillLoad> per_mill_loads;
+    double load_imbalance_factor;
+    std::string distribution_method;
 };
 
 enum class InteractiveActionType {

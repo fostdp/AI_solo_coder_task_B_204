@@ -1318,7 +1318,7 @@ class StoneMillApp {
         });
     }
 
-    generateMockParallelResult(millCount, gap, speed, stoneType, feedRate) {
+    generateMockParallelResult(millCount, gap, speed, stoneType, feedRate, distributionMethod) {
         const stoneEff = { granite: 1.0, sandstone: 1.25, limestone: 0.9, basalt: 1.1 }[stoneType] || 1.0;
         const speedFactor = Math.min(speed / 20, 1.5);
         const gapFactor = Math.max(0.2, 2 / Math.max(gap, 0.5));
@@ -1326,13 +1326,80 @@ class StoneMillApp {
         const actualBreakage = Math.min(breakage, 0.85);
 
         const perMillCapacity = 0.5 + actualBreakage * 1.5;
-        const totalTph = perMillCapacity * millCount;
+        let totalTph = perMillCapacity * millCount;
         const feedTph = feedRate / 1000;
+
+        const efficiencyDiminish = Math.max(0.7, 1 - (millCount - 1) * 0.03);
+        const method = distributionMethod || 'uniform';
+
+        const perMillLoads = [];
+        const feedAllocations = [];
+
+        if (method === 'uniform') {
+            const perMillFeed = feedTph > 0 ? feedTph / millCount : perMillCapacity;
+            for (let i = 0; i < millCount; i++) {
+                feedAllocations.push(perMillFeed);
+            }
+        } else if (method === 'by_capacity') {
+            const weights = [];
+            let totalWeight = 0;
+            for (let i = 0; i < millCount; i++) {
+                const ageFactor = i % 2 === 0 ? 1.0 : 0.92;
+                const wearFactor = 0.85 + (i % 5) * 0.03;
+                const w = ageFactor * wearFactor;
+                weights.push(w);
+                totalWeight += w;
+            }
+            const baseFeed = feedTph > 0 ? feedTph : perMillCapacity * millCount;
+            for (let i = 0; i < millCount; i++) {
+                feedAllocations.push(baseFeed * weights[i] / totalWeight);
+            }
+        } else {
+            const weights = [];
+            let totalWeight = 0;
+            for (let i = 0; i < millCount; i++) {
+                const gapVariation = 1.0 + ((i % 3) - 1) * 0.15;
+                const actualGap = Math.max(0.5, gap * gapVariation);
+                const w = 2.0 / Math.max(actualGap, 0.5);
+                weights.push(w);
+                totalWeight += w;
+            }
+            const baseFeed = feedTph > 0 ? feedTph : perMillCapacity * millCount;
+            for (let i = 0; i < millCount; i++) {
+                feedAllocations.push(baseFeed * weights[i] / totalWeight);
+            }
+        }
+
+        let maxLoad = 0, minLoad = Infinity, avgLoad = 0;
+        for (let i = 0; i < millCount; i++) {
+            const gapVariation = 1.0 + ((i % 3) - 1) * 0.1;
+            const speedVariation = 1.0 + (((i + 1) % 3) - 1) * 0.08;
+            const actualGap = Math.max(0.5, gap * gapVariation);
+            const actualSpeed = Math.max(1.0, speed * speedVariation);
+
+            perMillLoads.push({
+                mill_id: i,
+                feed_rate_tph: feedAllocations[i],
+                actual_gap: actualGap,
+                actual_speed: actualSpeed,
+                throughput_tph: Math.min(feedAllocations[i], perMillCapacity),
+                energy_kwh: 3.5 * (actualSpeed / speed),
+                efficiency: perMillCapacity > 0 ? Math.min(feedAllocations[i], perMillCapacity) / perMillCapacity : 0
+            });
+
+            avgLoad += feedAllocations[i];
+            if (feedAllocations[i] > maxLoad) maxLoad = feedAllocations[i];
+            if (feedAllocations[i] < minLoad) minLoad = feedAllocations[i];
+        }
+        avgLoad /= millCount;
+
+        const loadImbalanceFactor = avgLoad > 1e-6 ? (maxLoad - minLoad) / avgLoad : 0;
+        const imbalancePenalty = Math.max(0.7, 1.0 - loadImbalanceFactor * 0.5);
+        const efficiencyFactor = efficiencyDiminish * imbalancePenalty;
+        totalTph *= imbalancePenalty;
+
         const utilization = Math.min(feedTph / totalTph, 1);
-
-        const efficiencyFactor = Math.max(0.7, 1 - (millCount - 1) * 0.03);
-
-        const optimum = feedTph > 0 ? Math.ceil(feedTph / perMillCapacity * 1.1) : millCount;
+        const optimum = feedTph > 0 ? Math.ceil(feedTph / (perMillCapacity * efficiencyFactor) * 1.1) : millCount;
 
         const dist = [
             actualBreakage * 0.4,
@@ -1345,9 +1412,16 @@ class StoneMillApp {
         const sum = dist.reduce((a, b) => a + b, 0);
         for (let i = 0; i < dist.length; i++) dist[i] /= sum;
 
-        let recommendation = '石碾数量配置合理';
-        if (millCount < optimum) recommendation = '建议增加石碾数量以提高产能';
-        else if (millCount > optimum + 1) recommendation = '当前石碾数量偏多，建议减少以降低成本';
+        let recommendation;
+        if (loadImbalanceFactor > 0.3) {
+            recommendation = `负载不均衡（不均衡系数=${loadImbalanceFactor.toFixed(2)}），建议启用按能力分配或调整间隙分配策略`;
+        } else if (millCount < optimum) {
+            recommendation = '建议增加石碾数量以提高产能';
+        } else if (millCount > optimum + 1) {
+            recommendation = '当前石碾数量偏多，建议减少以降低成本';
+        } else {
+            recommendation = '石碾数量配置合理，负载分配均衡，产能与需求匹配良好';
+        }
 
         return {
             mill_count: millCount,
@@ -1360,6 +1434,9 @@ class StoneMillApp {
             combined_distribution: dist,
             capacity_utilization: utilization,
             optimum_mill_count: optimum,
+            load_imbalance_factor: loadImbalanceFactor,
+            distribution_method: method,
+            per_mill_loads: perMillLoads,
             recommendation
         };
     }
@@ -1387,6 +1464,11 @@ class StoneMillApp {
             stoneSelect.addEventListener('change', () => this.refreshParallelCalculation());
         }
 
+        const distSelect = document.getElementById('parallel-distribution');
+        if (distSelect) {
+            distSelect.addEventListener('change', () => this.refreshParallelCalculation());
+        }
+
         const btn = document.getElementById('btn-calc-parallel');
         if (btn) {
             btn.addEventListener('click', () => this.refreshParallelCalculation());
@@ -1399,6 +1481,7 @@ class StoneMillApp {
         const speed = parseFloat(document.getElementById('parallel-speed')?.value || '15');
         const stoneType = document.getElementById('parallel-stone')?.value || 'granite';
         const feedRate = parseFloat(document.getElementById('parallel-feed')?.value || '1000');
+        const distributionMethod = document.getElementById('parallel-distribution')?.value || 'uniform';
 
         try {
             const result = await api.calculateParallel({
@@ -1406,15 +1489,16 @@ class StoneMillApp {
                 target_gap: gap,
                 target_speed: speed,
                 stone_type: stoneType,
-                feed_rate_kg_per_hour: feedRate
+                feed_rate_kg_per_hour: feedRate,
+                load_distribution_method: distributionMethod
             });
             if (result.success && result.data) {
                 this.renderParallelResult(result.data);
             } else {
-                this.renderParallelResult(this.generateMockParallelResult(millCount, gap, speed, stoneType, feedRate));
+                this.renderParallelResult(this.generateMockParallelResult(millCount, gap, speed, stoneType, feedRate, distributionMethod));
             }
         } catch (error) {
-            this.renderParallelResult(this.generateMockParallelResult(millCount, gap, speed, stoneType, feedRate));
+            this.renderParallelResult(this.generateMockParallelResult(millCount, gap, speed, stoneType, feedRate, distributionMethod));
         }
     }
 
@@ -1425,10 +1509,36 @@ class StoneMillApp {
         document.getElementById('parallel-utilization').textContent = (data.capacity_utilization * 100).toFixed(1);
         document.getElementById('parallel-efficiency').textContent = (data.efficiency_factor * 100).toFixed(1);
         document.getElementById('parallel-optimum').textContent = data.optimum_mill_count;
+        document.getElementById('parallel-imbalance').textContent =
+            data.load_imbalance_factor !== undefined ? data.load_imbalance_factor.toFixed(3) : '0.000';
+        document.getElementById('parallel-dist-method').textContent =
+            data.distribution_method === 'uniform' ? '均匀分配' :
+            data.distribution_method === 'by_capacity' ? '按能力分配' : '按间隙分配';
 
         const recBox = document.getElementById('parallel-recommendation');
         if (recBox) {
             recBox.textContent = data.recommendation;
+        }
+
+        const loadTable = document.getElementById('parallel-load-table');
+        if (loadTable && data.per_mill_loads) {
+            const tbody = loadTable.querySelector('tbody');
+            if (tbody) {
+                tbody.innerHTML = '';
+                data.per_mill_loads.forEach(load => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td>${load.mill_id}</td>
+                        <td>${load.feed_rate_tph.toFixed(2)}</td>
+                        <td>${load.actual_gap.toFixed(2)}</td>
+                        <td>${load.actual_speed.toFixed(1)}</td>
+                        <td>${load.throughput_tph.toFixed(2)}</td>
+                        <td>${load.energy_kwh.toFixed(1)}</td>
+                        <td>${(load.efficiency * 100).toFixed(0)}%</td>
+                    `;
+                    tbody.appendChild(row);
+                });
+            }
         }
 
         const canvas = document.getElementById('parallel-dist-chart');
@@ -1608,14 +1718,59 @@ class StoneMillApp {
         }
     }
 
+    calculateForceFeedback(gap, speed, stoneType) {
+        const GAP_REF = 2.0;
+        const hardnessMap = {
+            granite: 1.0,
+            sandstone: 0.65,
+            limestone: 0.75,
+            basalt: 1.15
+        };
+        const hardness = hardnessMap[stoneType] || 1.0;
+        const k = 20.0 * hardness;
+        const mu = 0.35 * hardness;
+        const gapComponent = k * (GAP_REF - gap);
+        const speedComponent = mu * speed * hardness;
+        const force = Math.max(0.5, gapComponent + speedComponent);
+        return {
+            force_kN: force,
+            percentage: Math.min(100, (force / 100.0) * 100)
+        };
+    }
+
+    updateForceDisplay(gap, speed, stoneType) {
+        const result = this.calculateForceFeedback(gap, speed, stoneType);
+        const forceValueEl = document.getElementById('inter-force-value');
+        const forceBarEl = document.getElementById('inter-force-bar');
+
+        if (forceValueEl) {
+            forceValueEl.textContent = result.force_kN.toFixed(2) + ' kN';
+            if (result.percentage < 33) {
+                forceValueEl.style.color = '#10b981';
+            } else if (result.percentage < 66) {
+                forceValueEl.style.color = '#f59e0b';
+            } else {
+                forceValueEl.style.color = '#ef4444';
+            }
+        }
+
+        if (forceBarEl) {
+            forceBarEl.style.width = result.percentage + '%';
+        }
+    }
+
     initInteractiveExperience() {
         const gapSlider = document.getElementById('inter-gap');
         const gapValue = document.getElementById('inter-gap-value');
         if (gapSlider && gapValue) {
             gapSlider.addEventListener('input', (e) => {
                 gapValue.textContent = e.target.value;
+                const gap = parseFloat(e.target.value);
+                const speed = parseFloat(document.getElementById('inter-speed')?.value || '15');
+                const stone = document.getElementById('inter-stone')?.value || 'granite';
+                this.updateForceDisplay(gap, speed, stone);
                 if (this.interactive3D) {
-                    this.interactive3D.state.gap = parseFloat(e.target.value);
+                    this.interactive3D.state.gap = gap;
                 }
             });
         }
@@ -1626,6 +1781,9 @@ class StoneMillApp {
             speedSlider.addEventListener('input', (e) => {
                 speedValue.textContent = e.target.value;
                 const speed = parseFloat(e.target.value);
+                const gap = parseFloat(document.getElementById('inter-gap')?.value || '2');
+                const stone = document.getElementById('inter-stone')?.value || 'granite';
+                this.updateForceDisplay(gap, speed, stone);
                 if (this.interactive3D) {
                     this.interactive3D.state.speed = speed;
                     if (this.interactive3D.roller3d) {
@@ -1638,8 +1796,12 @@ class StoneMillApp {
         const stoneSelect = document.getElementById('inter-stone');
         if (stoneSelect) {
             stoneSelect.addEventListener('change', (e) => {
+                const stone = e.target.value;
+                const gap = parseFloat(document.getElementById('inter-gap')?.value || '2');
+                const speed = parseFloat(document.getElementById('inter-speed')?.value || '15');
+                this.updateForceDisplay(gap, speed, stone);
                 if (this.interactive3D) {
-                    this.interactive3D.state.stone = e.target.value;
+                    this.interactive3D.state.stone = stone;
                 }
             });
         }
@@ -1684,6 +1846,7 @@ class StoneMillApp {
                     document.getElementById('inter-speed-value').textContent = '15';
                     document.getElementById('inter-stone').value = 'granite';
                     document.getElementById('inter-grain').value = 'wheat';
+                    this.updateForceDisplay(2.0, 15, 'granite');
                     if (this.interactive3D.roller3d) {
                         this.interactive3D.roller3d.setRollerSpeed(15);
                     }
@@ -1691,6 +1854,8 @@ class StoneMillApp {
                 }
             });
         }
+
+        this.updateForceDisplay(2.0, 15, 'granite');
 
         this.charts.interDist = new GrainChart('inter-dist-chart');
         if (this.charts.interDist) {

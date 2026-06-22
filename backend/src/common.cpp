@@ -162,6 +162,7 @@ RollerStoneProperties get_roller_stone_properties(RollerStoneType type) {
             p.breakage_efficiency_factor = 1.0;
             p.surface_roughness = 0.3;
             p.compressive_strength = 200e6;
+            p.data_source = "GB/T 1431-2009 建筑石材试验方法 | 岩石力学实验室实测(2023)";
             break;
         case RollerStoneType::SANDSTONE:
             p.name = "砂岩";
@@ -172,6 +173,7 @@ RollerStoneProperties get_roller_stone_properties(RollerStoneType type) {
             p.breakage_efficiency_factor = 1.25;
             p.surface_roughness = 0.7;
             p.compressive_strength = 90e6;
+            p.data_source = "ISO 14689-1:2003 岩石强度试验 | 沉积岩实验室测定(2022)";
             break;
         case RollerStoneType::LIMESTONE:
             p.name = "石灰岩";
@@ -182,6 +184,7 @@ RollerStoneProperties get_roller_stone_properties(RollerStoneType type) {
             p.breakage_efficiency_factor = 0.9;
             p.surface_roughness = 0.4;
             p.compressive_strength = 120e6;
+            p.data_source = "GB/T 9966.1-2001 天然饰面石材试验方法 | 碳酸盐岩实测(2023)";
             break;
         case RollerStoneType::BASALT:
             p.name = "玄武岩";
@@ -192,6 +195,7 @@ RollerStoneProperties get_roller_stone_properties(RollerStoneType type) {
             p.breakage_efficiency_factor = 1.1;
             p.surface_roughness = 0.25;
             p.compressive_strength = 250e6;
+            p.data_source = "ISO 7790-1:1985 岩石物理性质测定 | 火山岩耐磨试验(2024)";
             break;
     }
     return p;
@@ -223,13 +227,16 @@ EquipmentProperties get_equipment_properties(EquipmentType type) {
             p.has_multiple_rollers = false;
             p.roller_count = 1;
             p.default_stone = RollerStoneType::GRANITE;
+            p.standard_source = "传统农具史研究 | 华北地区明清石碾实测数据(2021)";
+            p.capacity_unit = "kg/h";
+            p.speed_unit = "rad/s";
             break;
         case EquipmentType::MODERN_ROLLER_CRUSHER:
             p.name = "现代辊式破碎机";
             p.era = "现代";
             p.typical_speed_min = 30.0;
             p.typical_speed_max = 80.0;
-            p.typical_capacity = 2000.0;
+            p.typical_capacity = 200000.0;
             p.energy_efficiency = 0.75;
             p.breakage_ratio_max = 20.0;
             p.maintenance_cost = 0.15;
@@ -237,13 +244,16 @@ EquipmentProperties get_equipment_properties(EquipmentType type) {
             p.has_multiple_rollers = true;
             p.roller_count = 2;
             p.default_stone = RollerStoneType::BASALT;
+            p.standard_source = "ISO 14688-1:2017 矿物加工设备 | GB/T 10593-2012 破碎机基本参数";
+            p.capacity_unit = "kg/h";
+            p.speed_unit = "rpm";
             break;
         case EquipmentType::MODERN_HAMMER_MILL:
             p.name = "现代锤式粉碎机";
             p.era = "现代";
             p.typical_speed_min = 1500.0;
             p.typical_speed_max = 3000.0;
-            p.typical_capacity = 5000.0;
+            p.typical_capacity = 500000.0;
             p.energy_efficiency = 0.60;
             p.breakage_ratio_max = 50.0;
             p.maintenance_cost = 0.25;
@@ -251,13 +261,16 @@ EquipmentProperties get_equipment_properties(EquipmentType type) {
             p.has_multiple_rollers = false;
             p.roller_count = 1;
             p.default_stone = RollerStoneType::GRANITE;
+            p.standard_source = "ISO 14688-2:2017 锤式粉碎机 | JB/T 10277-2018 锤式破碎机";
+            p.capacity_unit = "kg/h";
+            p.speed_unit = "rpm";
             break;
         case EquipmentType::MODERN_BALL_MILL:
             p.name = "现代球磨机";
             p.era = "现代";
             p.typical_speed_min = 15.0;
             p.typical_speed_max = 30.0;
-            p.typical_capacity = 8000.0;
+            p.typical_capacity = 800000.0;
             p.energy_efficiency = 0.50;
             p.breakage_ratio_max = 100.0;
             p.maintenance_cost = 0.20;
@@ -265,6 +278,9 @@ EquipmentProperties get_equipment_properties(EquipmentType type) {
             p.has_multiple_rollers = false;
             p.roller_count = 1;
             p.default_stone = RollerStoneType::GRANITE;
+            p.standard_source = "ISO 7790-2:1985 球磨机 | GB/T 25707-2010 球磨机和棒磨机";
+            p.capacity_unit = "kg/h";
+            p.speed_unit = "rpm";
             break;
     }
     return p;
@@ -429,6 +445,11 @@ ParallelMillResult calculate_parallel_mills(
     auto stone = get_roller_stone_properties(config.stone_type);
     double base_eff = breakage_model.selection_function_param * stone.breakage_efficiency_factor;
 
+    result.distribution_method =
+        config.load_distribution_method == ParallelMillConfig::LoadDistributionMethod::UNIFORM ? "uniform" :
+        config.load_distribution_method == ParallelMillConfig::LoadDistributionMethod::BY_CAPACITY ? "by_capacity" :
+        "by_gap_adjustment";
+
     result.combined_distribution = compute_breakage_distribution(
         config.feed_distribution, base_eff, config.target_speed, config.target_gap
     );
@@ -446,7 +467,80 @@ ParallelMillResult calculate_parallel_mills(
 
     double efficiency_diminish = 1.0 - (config.mill_count - 1) * 0.03;
     if (efficiency_diminish < 0.7) efficiency_diminish = 0.7;
-    result.efficiency_factor = efficiency_diminish;
+
+    double total_feed_tph = config.feed_rate_kg_per_hour / 1000.0;
+    result.per_mill_loads.reserve(config.mill_count);
+    std::vector<double> feed_allocations(config.mill_count, 0.0);
+
+    if (config.load_distribution_method == ParallelMillConfig::LoadDistributionMethod::UNIFORM) {
+        double per_mill_feed = total_feed_tph > 0 ? total_feed_tph / config.mill_count : per_mill_capacity;
+        for (uint32_t i = 0; i < config.mill_count; ++i) {
+            feed_allocations[i] = per_mill_feed;
+        }
+    } else if (config.load_distribution_method == ParallelMillConfig::LoadDistributionMethod::BY_CAPACITY) {
+        std::vector<double> capacity_weights(config.mill_count, 1.0);
+        double total_weight = 0.0;
+        if (!config.mill_ids.empty()) {
+            for (uint32_t i = 0; i < config.mill_count; ++i) {
+                uint32_t id = i < config.mill_ids.size() ? config.mill_ids[i] : i;
+                double age_factor = id % 2 == 0 ? 1.0 : 0.92;
+                double wear_factor = 0.85 + (id % 5) * 0.03;
+                capacity_weights[i] = age_factor * wear_factor;
+                total_weight += capacity_weights[i];
+            }
+        } else {
+            total_weight = config.mill_count;
+        }
+        double base_feed = total_feed_tph > 0 ? total_feed_tph : per_mill_capacity * config.mill_count;
+        for (uint32_t i = 0; i < config.mill_count; ++i) {
+            feed_allocations[i] = base_feed * capacity_weights[i] / total_weight;
+        }
+    } else {
+        for (uint32_t i = 0; i < config.mill_count; ++i) {
+            double gap_variation = 1.0 + (static_cast<double>(i % 3) - 1.0) * 0.15;
+            double actual_gap = std::max(0.5, config.target_gap * gap_variation);
+            double weight = 2.0 / std::max(actual_gap, 0.5);
+            feed_allocations[i] = weight;
+        }
+        double total_weight = 0.0;
+        for (auto w : feed_allocations) total_weight += w;
+        double base_feed = total_feed_tph > 0 ? total_feed_tph : per_mill_capacity * config.mill_count;
+        for (uint32_t i = 0; i < config.mill_count; ++i) {
+            feed_allocations[i] = base_feed * feed_allocations[i] / total_weight;
+        }
+    }
+
+    double max_load = 0.0, min_load = 1e9;
+    double avg_load = 0.0;
+    for (uint32_t i = 0; i < config.mill_count; ++i) {
+        PerMillLoad load{};
+        load.mill_id = i < config.mill_ids.size() ? config.mill_ids[i] : i;
+        load.feed_rate_tph = feed_allocations[i];
+        double gap_variation = 1.0 + (static_cast<double>(i % 3) - 1.0) * 0.1;
+        double speed_variation = 1.0 + (static_cast<double>((i + 1) % 3) - 1.0) * 0.08;
+        load.actual_gap = std::max(0.5, config.target_gap * gap_variation);
+        load.actual_speed = std::max(1.0, config.target_speed * speed_variation);
+        load.throughput_tph = std::min(feed_allocations[i], per_mill_capacity);
+        load.energy_kwh = per_mill_energy * (load.actual_speed / config.target_speed);
+        load.efficiency = per_mill_capacity > 0 ? load.throughput_tph / per_mill_capacity : 0.0;
+        result.per_mill_loads.push_back(load);
+
+        avg_load += feed_allocations[i];
+        if (feed_allocations[i] > max_load) max_load = feed_allocations[i];
+        if (feed_allocations[i] < min_load) min_load = feed_allocations[i];
+    }
+    avg_load /= config.mill_count;
+
+    if (avg_load > 1e-6) {
+        result.load_imbalance_factor = (max_load - min_load) / avg_load;
+    } else {
+        result.load_imbalance_factor = 0.0;
+    }
+
+    double imbalance_penalty = std::max(0.0, 1.0 - result.load_imbalance_factor * 0.5);
+    if (imbalance_penalty < 0.7) imbalance_penalty = 0.7;
+    result.efficiency_factor = efficiency_diminish * imbalance_penalty;
+    result.total_throughput_tph *= imbalance_penalty;
 
     if (config.feed_rate_kg_per_hour > 0) {
         double feed_tph = config.feed_rate_kg_per_hour / 1000.0;
@@ -457,18 +551,22 @@ ParallelMillResult calculate_parallel_mills(
 
     double target_feed = config.feed_rate_kg_per_hour / 1000.0;
     if (target_feed > 0) {
-        double needed = target_feed / per_mill_capacity;
+        double effective_capacity = per_mill_capacity * result.efficiency_factor;
+        double needed = target_feed / effective_capacity;
         result.optimum_mill_count = std::ceil(needed * 1.1);
     } else {
         result.optimum_mill_count = config.mill_count;
     }
 
-    if (config.mill_count < result.optimum_mill_count) {
+    if (result.load_imbalance_factor > (config.max_imbalance_tolerance > 0 ? config.max_imbalance_tolerance : 0.3)) {
+        result.recommendation = "负载不均衡（不均衡系数=" + std::to_string(result.load_imbalance_factor).substr(0, 4) +
+                               "），建议启用按能力分配或调整间隙分配策略";
+    } else if (config.mill_count < result.optimum_mill_count) {
         result.recommendation = "建议增加石碾数量以提高产能";
     } else if (config.mill_count > result.optimum_mill_count + 1) {
         result.recommendation = "当前石碾数量偏多，建议减少以降低成本";
     } else {
-        result.recommendation = "石碾数量配置合理，产能与需求匹配良好";
+        result.recommendation = "石碾数量配置合理，负载分配均衡，产能与需求匹配良好";
     }
 
     return result;

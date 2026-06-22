@@ -395,7 +395,8 @@ std::string HTTPServer::stone_properties_to_json(const RollerStoneProperties& st
        << "\"wear_resistance\":" << stone.wear_resistance << ","
        << "\"breakage_efficiency_factor\":" << stone.breakage_efficiency_factor << ","
        << "\"surface_roughness\":" << stone.surface_roughness << ","
-       << "\"compressive_strength\":" << stone.compressive_strength
+       << "\"compressive_strength\":" << stone.compressive_strength << ","
+       << "\"data_source\":\"" << stone.data_source << "\""
        << "}";
     return ss.str();
 }
@@ -415,7 +416,10 @@ std::string HTTPServer::equipment_properties_to_json(const EquipmentProperties& 
        << "\"initial_cost\":" << eq.initial_cost << ","
        << "\"has_multiple_rollers\":" << (eq.has_multiple_rollers ? "true" : "false") << ","
        << "\"roller_count\":" << eq.roller_count << ","
-       << "\"default_stone\":\"" << to_string(eq.default_stone) << "\""
+       << "\"default_stone\":\"" << to_string(eq.default_stone) << "\","
+       << "\"standard_source\":\"" << eq.standard_source << "\","
+       << "\"capacity_unit\":\"" << eq.capacity_unit << "\","
+       << "\"speed_unit\":\"" << eq.speed_unit << "\""
        << "}";
     return ss.str();
 }
@@ -557,6 +561,23 @@ std::string HTTPServer::parallel_result_to_json(const ParallelMillResult& result
        << "\"combined_distribution\":" << distribution_to_json(result.combined_distribution) << ","
        << "\"capacity_utilization\":" << result.capacity_utilization << ","
        << "\"optimum_mill_count\":" << result.optimum_mill_count << ","
+       << "\"load_imbalance_factor\":" << result.load_imbalance_factor << ","
+       << "\"distribution_method\":\"" << result.distribution_method << "\","
+       << "\"per_mill_loads\":[";
+    for (size_t i = 0; i < result.per_mill_loads.size(); ++i) {
+        const auto& load = result.per_mill_loads[i];
+        if (i > 0) ss << ",";
+        ss << "{"
+           << "\"mill_id\":" << load.mill_id << ","
+           << "\"feed_rate_tph\":" << load.feed_rate_tph << ","
+           << "\"actual_gap\":" << load.actual_gap << ","
+           << "\"actual_speed\":" << load.actual_speed << ","
+           << "\"throughput_tph\":" << load.throughput_tph << ","
+           << "\"energy_kwh\":" << load.energy_kwh << ","
+           << "\"efficiency\":" << load.efficiency
+           << "}";
+    }
+    ss << "],"
        << "\"recommendation\":\"" << result.recommendation << "\""
        << "}";
     return ss.str();
@@ -571,6 +592,8 @@ std::string HTTPServer::handle_calculate_parallel(const std::unordered_map<std::
     config.feed_rate_kg_per_hour = 1000.0;
     config.target_fineness = 0.4;
     config.feed_distribution.bins = {0.05, 0.10, 0.20, 0.30, 0.25, 0.10};
+    config.load_distribution_method = ParallelMillConfig::LoadDistributionMethod::UNIFORM;
+    config.max_imbalance_tolerance = 0.3;
 
     auto it = params.find("mill_count");
     if (it != params.end()) config.mill_count = static_cast<uint32_t>(std::stoi(it->second));
@@ -582,6 +605,18 @@ std::string HTTPServer::handle_calculate_parallel(const std::unordered_map<std::
     if (it != params.end()) config.stone_type = roller_stone_from_string(it->second);
     it = params.find("feed_rate_kg_per_hour");
     if (it != params.end()) config.feed_rate_kg_per_hour = std::stod(it->second);
+    it = params.find("load_distribution_method");
+    if (it != params.end()) {
+        if (it->second == "by_capacity") {
+            config.load_distribution_method = ParallelMillConfig::LoadDistributionMethod::BY_CAPACITY;
+        } else if (it->second == "by_gap") {
+            config.load_distribution_method = ParallelMillConfig::LoadDistributionMethod::BY_GAP_ADJUSTMENT;
+        } else {
+            config.load_distribution_method = ParallelMillConfig::LoadDistributionMethod::UNIFORM;
+        }
+    }
+    it = params.find("max_imbalance_tolerance");
+    if (it != params.end()) config.max_imbalance_tolerance = std::stod(it->second);
 
     for (size_t i = 0; i < GRAIN_SIZE_BINS; ++i) {
         std::string key = "feed_bin_" + std::to_string(i);

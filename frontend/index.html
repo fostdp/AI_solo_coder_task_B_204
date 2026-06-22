@@ -539,6 +539,14 @@
                             <label>进料速率: <span id="parallel-feed-value">1000</span> kg/h</label>
                             <input type="range" id="parallel-feed" min="100" max="5000" value="1000" step="100">
                         </div>
+                        <div class="control-group">
+                            <label>物料分配方法:</label>
+                            <select id="parallel-distribution">
+                                <option value="uniform">均匀分配</option>
+                                <option value="by_capacity">按能力分配</option>
+                                <option value="by_gap">按间隙分配</option>
+                            </select>
+                        </div>
                         <button id="btn-calc-parallel" class="btn btn-primary">计算产能</button>
                     </div>
 
@@ -575,9 +583,37 @@
                                 <div class="stat-value" id="parallel-optimum">--</div>
                                 <div class="stat-unit">台</div>
                             </div>
+                            <div class="stat-box">
+                                <div class="stat-label">不均衡系数</div>
+                                <div class="stat-value" id="parallel-imbalance">--</div>
+                                <div class="stat-unit">-</div>
+                            </div>
+                            <div class="stat-box">
+                                <div class="stat-label">分配方式</div>
+                                <div class="stat-value" id="parallel-dist-method">--</div>
+                                <div class="stat-unit">-</div>
+                            </div>
                         </div>
                         <div class="recommendation-box" id="parallel-recommendation">
                             请点击"计算产能"查看分析结果
+                        </div>
+                        <div class="load-table-container">
+                            <h4>各台石碾负载明细</h4>
+                            <table id="parallel-load-table" class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>编号</th>
+                                        <th>进料(t/h)</th>
+                                        <th>间隙(mm)</th>
+                                        <th>转速(rad/s)</th>
+                                        <th>产能(t/h)</th>
+                                        <th>能耗(kWh)</th>
+                                        <th>效率</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
 
@@ -608,6 +644,22 @@
                         <div class="control-group">
                             <label>碾轮间隙: <span id="inter-gap-value">2.0</span> mm</label>
                             <input type="range" id="inter-gap" min="0.5" max="5" value="2" step="0.1">
+                        </div>
+                        <div class="force-feedback-container">
+                            <div class="force-feedback-header">
+                                <span class="force-label">碾轮反作用力</span>
+                                <span class="force-value" id="inter-force-value">0.00 kN</span>
+                            </div>
+                            <div class="force-bar-container">
+                                <div class="force-bar" id="inter-force-bar"></div>
+                            </div>
+                            <div class="force-scale">
+                                <span>0</span>
+                                <span>25</span>
+                                <span>50</span>
+                                <span>75</span>
+                                <span>100 kN</span>
+                            </div>
                         </div>
                         <div class="control-group">
                             <label>碾轮转速: <span id="inter-speed-value">15</span> rad/s</label>
