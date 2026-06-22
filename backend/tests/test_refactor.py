@@ -110,6 +110,23 @@ check(grep(app, "StoneRoller3D|ParticlePanel"), "app.js references new modules")
 css = FRONTEND / "css" / "style.css"
 check(grep(css, "\.particle-panel"), "style.css has .particle-panel styles")
 
+sc_js = FRONTEND / "js" / "stone_comparator.js"
+ec_js = FRONTEND / "js" / "era_comparator.js"
+po_js = FRONTEND / "js" / "parallel_optimizer.js"
+vr_js = FRONTEND / "js" / "vr_roller.js"
+check(sc_js.exists(), "stone_comparator.js exists")
+check(ec_js.exists(), "era_comparator.js exists")
+check(po_js.exists(), "parallel_optimizer.js exists")
+check(vr_js.exists(), "vr_roller.js exists")
+check(grep(html, "stone_comparator\\.js"), "index.html includes stone_comparator.js")
+check(grep(html, "era_comparator\\.js"), "index.html includes era_comparator.js")
+check(grep(html, "parallel_optimizer\\.js"), "index.html includes parallel_optimizer.js")
+check(grep(html, "vr_roller\\.js"), "index.html includes vr_roller.js")
+check(grep(app, "new StoneComparator"), "app.js instantiates StoneComparator")
+check(grep(app, "new EraComparator"), "app.js instantiates EraComparator")
+check(grep(app, "new ParallelOptimizer"), "app.js instantiates ParallelOptimizer")
+check(grep(app, "new VRRoller"), "app.js instantiates VRRoller")
+
 print("\n" + "=" * 60)
 print("5. CMakeLists.txt")
 print("=" * 60)
@@ -119,7 +136,12 @@ for f in ["config_loader.cpp",
           "modules/mqtt_receiver.cpp",
           "modules/dem_simulator.cpp",
           "modules/size_optimizer.cpp",
-          "modules/alarm_mqtt.cpp"]:
+          "modules/alarm_mqtt.cpp",
+          "modules/stone_comparator.cpp",
+          "modules/era_comparator.cpp",
+          "modules/parallel_optimizer.cpp",
+          "modules/vr_roller.cpp",
+          "http_server.cpp"]:
     check(grep(cm, f.replace("\\", "\\\\")), f"CMakeLists includes {f}")
 check(grep(cm, "USE_BOOST_LOCKFREE|FALLBACK_MUTEX_QUEUE"),
       "CMake has Boost/fallback option")

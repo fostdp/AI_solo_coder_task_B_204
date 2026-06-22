@@ -100,7 +100,16 @@ class StoneMillApp {
         this.mockSensorData = this.generateMockSensorData();
         this.mockAlerts = this.generateMockAlerts();
 
+        this.stoneComparator = new StoneComparator(api, this.charts);
+        this.eraComparator = new EraComparator(api, this.charts);
+        this.parallelOptimizerModule = new ParallelOptimizer(api, this.charts);
+        this.vrRollerModule = new VRRoller(api, this.charts);
+
         this.init();
+    }
+
+    get interactive3D() {
+        return this.vrRollerModule?.interactive3D;
     }
 
     init() {
@@ -222,9 +231,9 @@ class StoneMillApp {
             }, 100);
         }
 
-        if (viewName === 'interactive' && this.interactive3D?.roller3d) {
+        if (viewName === 'interactive' && this.vrRollerModule) {
             setTimeout(() => {
-                this.interactive3D.roller3d.onResize();
+                this.vrRollerModule.resize3D();
             }, 150);
         }
     }
@@ -250,7 +259,7 @@ class StoneMillApp {
                 this.refreshParallelCalculation();
                 break;
             case 'interactive':
-                this.initInteractive3D();
+                this.vrRollerModule.init3D();
                 break;
         }
     }
@@ -265,10 +274,13 @@ class StoneMillApp {
         this.initOptimizationControls();
         this.initAlertFilters();
         this.initSettingsControls();
-        this.initStoneComparison();
-        this.initEquipmentComparison();
-        this.initParallelCalculation();
-        this.initInteractiveExperience();
+        this.stoneComparator.init(
+            (e) => { document.getElementById('stone-sim-time-value').textContent = e.target.value + ' s'; },
+            () => this.refreshStoneComparison()
+        );
+        this.eraComparator.init(() => this.refreshEquipmentComparison());
+        this.parallelOptimizerModule.init(() => this.refreshParallelCalculation(), () => this.refreshParallelCalculation());
+        this.vrRollerModule.init((msg, type) => this.showToast(msg, type));
     }
 
     initSimulationControls() {
@@ -963,16 +975,7 @@ class StoneMillApp {
     }
 
     async refreshStoneComparison() {
-        try {
-            const result = await api.compareStones({ sim_time: 0.1 });
-            if (result.success && result.data) {
-                this.renderStoneComparison(result.data);
-            } else {
-                this.renderStoneComparison(this.generateMockStoneComparison());
-            }
-        } catch (error) {
-            this.renderStoneComparison(this.generateMockStoneComparison());
-        }
+        await this.stoneComparator.refresh();
     }
 
     renderStoneComparison(data) {
@@ -1189,16 +1192,7 @@ class StoneMillApp {
     }
 
     async refreshEquipmentComparison() {
-        try {
-            const result = await api.compareEquipment();
-            if (result.success && result.data) {
-                this.renderEquipmentComparison(result.data);
-            } else {
-                this.renderEquipmentComparison(this.generateMockEquipmentComparison());
-            }
-        } catch (error) {
-            this.renderEquipmentComparison(this.generateMockEquipmentComparison());
-        }
+        await this.eraComparator.refresh();
     }
 
     renderEquipmentComparison(data) {
@@ -1476,30 +1470,7 @@ class StoneMillApp {
     }
 
     async refreshParallelCalculation() {
-        const millCount = parseInt(document.getElementById('parallel-count')?.value || '3');
-        const gap = parseFloat(document.getElementById('parallel-gap')?.value || '2');
-        const speed = parseFloat(document.getElementById('parallel-speed')?.value || '15');
-        const stoneType = document.getElementById('parallel-stone')?.value || 'granite';
-        const feedRate = parseFloat(document.getElementById('parallel-feed')?.value || '1000');
-        const distributionMethod = document.getElementById('parallel-distribution')?.value || 'uniform';
-
-        try {
-            const result = await api.calculateParallel({
-                mill_count: millCount,
-                target_gap: gap,
-                target_speed: speed,
-                stone_type: stoneType,
-                feed_rate_kg_per_hour: feedRate,
-                load_distribution_method: distributionMethod
-            });
-            if (result.success && result.data) {
-                this.renderParallelResult(result.data);
-            } else {
-                this.renderParallelResult(this.generateMockParallelResult(millCount, gap, speed, stoneType, feedRate, distributionMethod));
-            }
-        } catch (error) {
-            this.renderParallelResult(this.generateMockParallelResult(millCount, gap, speed, stoneType, feedRate, distributionMethod));
-        }
+        await this.parallelOptimizerModule.refresh();
     }
 
     renderParallelResult(data) {

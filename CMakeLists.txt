@@ -38,6 +38,11 @@ set(BACKEND_SOURCES
     ${BACKEND_SOURCE_DIR}/modules/dem_simulator.cpp
     ${BACKEND_SOURCE_DIR}/modules/size_optimizer.cpp
     ${BACKEND_SOURCE_DIR}/modules/alarm_mqtt.cpp
+    ${BACKEND_SOURCE_DIR}/modules/stone_comparator.cpp
+    ${BACKEND_SOURCE_DIR}/modules/era_comparator.cpp
+    ${BACKEND_SOURCE_DIR}/modules/parallel_optimizer.cpp
+    ${BACKEND_SOURCE_DIR}/modules/vr_roller.cpp
+    ${BACKEND_SOURCE_DIR}/http_server.cpp
     ${BACKEND_SOURCE_DIR}/main.cpp
 )
 
@@ -54,6 +59,11 @@ set(BACKEND_HEADERS
     ${BACKEND_INCLUDE_DIR}/modules/dem_simulator.h
     ${BACKEND_INCLUDE_DIR}/modules/size_optimizer.h
     ${BACKEND_INCLUDE_DIR}/modules/alarm_mqtt.h
+    ${BACKEND_INCLUDE_DIR}/modules/stone_comparator.h
+    ${BACKEND_INCLUDE_DIR}/modules/era_comparator.h
+    ${BACKEND_INCLUDE_DIR}/modules/parallel_optimizer.h
+    ${BACKEND_INCLUDE_DIR}/modules/vr_roller.h
+    ${BACKEND_INCLUDE_DIR}/http_server.h
 )
 
 add_executable(stone_mill_dem ${BACKEND_SOURCES} ${BACKEND_HEADERS})

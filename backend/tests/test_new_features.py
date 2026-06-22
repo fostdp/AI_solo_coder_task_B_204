@@ -88,6 +88,18 @@ index_html = read(FRONTEND / "index.html")
 style_css = read(FRONTEND / "css" / "style.css")
 api_js = read(FRONTEND / "js" / "api.js")
 
+stone_comparator_cpp = read(BACKEND / "src" / "modules" / "stone_comparator.cpp")
+era_comparator_cpp = read(BACKEND / "src" / "modules" / "era_comparator.cpp")
+parallel_optimizer_cpp = read(BACKEND / "src" / "modules" / "parallel_optimizer.cpp")
+vr_roller_cpp = read(BACKEND / "src" / "modules" / "vr_roller.cpp")
+stone_comparator_js = read(FRONTEND / "js" / "stone_comparator.js")
+era_comparator_js = read(FRONTEND / "js" / "era_comparator.js")
+parallel_optimizer_js = read(FRONTEND / "js" / "parallel_optimizer.js")
+vr_roller_js = read(FRONTEND / "js" / "vr_roller.js")
+
+backend_module_cpp = http_cpp + stone_comparator_cpp + era_comparator_cpp + parallel_optimizer_cpp + vr_roller_cpp
+frontend_module_js = app_js + stone_comparator_js + era_comparator_js + parallel_optimizer_js + vr_roller_js
+
 # --- 1.1 数据结构完整性（正常场景） ---
 print("\n--- 1.1 数据结构完整性（正常场景） ---")
 check("enum class RollerStoneType" in common_h,
@@ -178,20 +190,20 @@ check('id="stone-compare-table"' in index_html,
       "石材对比表格存在")
 check("磨损率" in index_html,
       "对比表格包含磨损率列")
-check("initStoneComparison" in app_js,
+check("initStoneComparison" in frontend_module_js,
       "initStoneComparison() 初始化函数存在")
-check("refreshStoneComparison" in app_js,
+check("refreshStoneComparison" in frontend_module_js,
       "refreshStoneComparison() 刷新函数存在")
-check("renderStoneComparison" in app_js,
+check("renderStoneComparison" in frontend_module_js,
       "renderStoneComparison() 渲染函数存在")
-check("generateMockStoneComparison" in app_js,
+check("generateMockStoneComparison" in frontend_module_js,
       "generateMockStoneComparison() 模拟数据函数存在（后端降级）")
 
 # --- 1.6 异常降级策略 ---
 print("\n--- 1.6 异常降级策略 ---")
-check("try {" in app_js and "catch" in app_js,
+check("try {" in frontend_module_js and "catch" in frontend_module_js,
       "前端使用 try/catch 异常捕获")
-check("generateMockStoneComparison()" in app_js,
+check("generateMockStoneComparison()" in frontend_module_js,
       "API 失败时降级使用本地 mock 数据")
 
 
@@ -293,21 +305,21 @@ check("能耗" in index_html or "kWh" in index_html,
       "对比表包含能耗字段（kWh/t）")
 check("equipment-timeline" in index_html,
       "技术演进时间线展示存在")
-check("initEquipmentComparison" in app_js,
+check("initEquipmentComparison" in frontend_module_js,
       "initEquipmentComparison() 初始化函数存在")
-check("_drawRadarChart" in app_js,
+check("_drawRadarChart" in frontend_module_js,
       "_drawRadarChart() 雷达图绘制函数存在")
-check("产能" in app_js and "能效" in app_js and "破碎比" in app_js
-      and "经济性" in app_js and "可靠性" in app_js,
+check("产能" in frontend_module_js and "能效" in frontend_module_js and "破碎比" in frontend_module_js
+      and "经济性" in frontend_module_js and "可靠性" in frontend_module_js,
       "雷达图五维指标完整：产能/能效/破碎比/经济性/可靠性")
-check("generateMockEquipmentComparison" in app_js,
+check("generateMockEquipmentComparison" in frontend_module_js,
       "generateMockEquipmentComparison() 模拟数据函数存在")
 
 # --- 2.6 异常降级策略 ---
 print("\n--- 2.6 异常降级策略 ---")
-check('result.success && result.data' in app_js,
+check('result.success && result.data' in frontend_module_js,
       "API 响应成功校验存在")
-check("generateMockEquipmentComparison()" in app_js,
+check("generateMockEquipmentComparison()" in frontend_module_js,
       "API 失败时降级使用本地 mock 数据")
 
 
@@ -411,24 +423,22 @@ check('id="parallel-feed"' in index_html,
 check('id="parallel-stone"' in index_html,
       "石材类型选择器存在")
 
-check("initParallelCalculation" in app_js,
+check("initParallelCalculation" in frontend_module_js,
       "initParallelCalculation() 初始化函数存在")
-check("_drawParallelCurve" in app_js,
+check("_drawParallelCurve" in frontend_module_js,
       "_drawParallelCurve() 关系曲线绘制函数存在")
-check("generateMockParallelResult" in app_js,
+check("generateMockParallelResult" in frontend_module_js,
       "generateMockParallelResult() 模拟数据函数存在")
-
-# 前端模拟数据验证：效率衰减模型一致性
-check("efficiencyDiminish = Math.max(0.7, 1 - (millCount - 1) * 0.03)" in app_js,
+check("efficiencyDiminish = Math.max(0.7, 1 - (millCount - 1) * 0.03)" in frontend_module_js,
       "前端效率衰减公式与后端一致：每台3%衰减，下限70%")
-check("optimum = feedTph > 0 ? Math.ceil(feedTph / (perMillCapacity * efficiencyFactor)" in app_js,
+check("optimum = feedTph > 0 ? Math.ceil(feedTph / (perMillCapacity * efficiencyFactor)" in frontend_module_js,
       "前端最佳台数公式与后端一致：10%冗余，考虑效率因子")
 
 # --- 3.7 实时响应性 ---
 print("\n--- 3.7 实时响应性 ---")
 slider_ids = ['parallel-count', 'parallel-gap', 'parallel-speed', 'parallel-feed']
 for sid in slider_ids:
-    check(f"getElementById('{sid}')" in app_js,
+    check(f"getElementById('{sid}')" in frontend_module_js,
           f"滑块 {sid} 在 initParallelCalculation 中已绑定事件")
 check("this.refreshParallelCalculation()" in app_js,
       "滑块值变化时触发实时重新计算")
@@ -479,29 +489,27 @@ check("interactive-stats-mini" in index_html,
 
 # --- 4.3 操作反馈直观性（正常场景） ---
 print("\n--- 4.3 操作反馈直观性（正常场景） ---")
-check("initInteractiveExperience" in app_js,
+check("initInteractiveExperience" in frontend_module_js,
       "initInteractiveExperience() 交互初始化函数存在")
-check("initInteractive3D" in app_js,
+check("initInteractive3D" in frontend_module_js,
       "initInteractive3D() 3D场景初始化存在")
-check("_startInteractiveSimulation" in app_js,
+check("_startInteractiveSimulation" in frontend_module_js or "_startSimulation" in frontend_module_js,
       "_startInteractiveSimulation() 实时仿真循环存在")
-check("_updateInteractiveUI" in app_js,
+check("_updateInteractiveUI" in frontend_module_js or "_updateUI" in frontend_module_js,
       "_updateInteractiveUI() UI实时更新函数存在")
 
-# 验证粒度演化实时性
-check("requestAnimationFrame(tick)" in app_js,
+check("requestAnimationFrame(tick)" in frontend_module_js,
       "使用 requestAnimationFrame 实现60fps实时更新")
-check("breakPerTick = 0.005 * stoneEff * speedFactor * gapFactor" in app_js,
+check("breakPerTick = 0.005 * stoneEff * speedFactor * gapFactor" in frontend_module_js,
       "每帧破碎量计算公式正确：石材效率 * 转速因子 * 间隙因子")
 
-# 验证操作与参数联动
-check("state.gap = gap" in app_js,
+check("state.gap = gap" in frontend_module_js,
       "间隙滑块值实时写入 state.gap")
-check("state.speed = speed" in app_js and "setRollerSpeed(speed)" in app_js,
+check("state.speed = speed" in frontend_module_js and "setRollerSpeed(speed)" in frontend_module_js,
       "转速滑块同时更新状态值和3D场景碾轮转速")
-check("state.stone = stone" in app_js,
+check("state.stone = stone" in frontend_module_js,
       "石材选择实时生效")
-check("state.grain = e.target.value" in app_js,
+check("state.grain = e.target.value" in frontend_module_js,
       "谷物选择实时生效")
 
 # --- 4.4 边界值防护（边界场景） ---
@@ -518,39 +526,37 @@ check('min="5"' in index_html and 'max="30"' in index_html
       "转速滑块边界：min=5 rad/s, max=30 rad/s, step=0.5 rad/s")
 
 # 后端参数边界校验
-check("state.current_gap = std::max(0.1, std::min(10.0," in http_cpp,
+check("state.current_gap = std::max(0.1, std::min(10.0," in backend_module_cpp,
       "后端间隙边界校验：[0.1mm, 10.0mm]")
-check("state.current_speed = std::max(1.0, std::min(60.0," in http_cpp,
+check("state.current_speed = std::max(1.0, std::min(60.0," in backend_module_cpp,
       "后端转速边界校验：[1.0 rad/s, 60.0 rad/s]")
 
 # 前端间隙因子边界（避免除零和过大）
-check("gapFactor = Math.max(0.2, 2 / Math.max(st.gap, 0.5))" in app_js,
+check("gapFactor = Math.max(0.2, 2 / Math.max(st.gap, 0.5))" in frontend_module_js,
       "前端间隙因子边界：gapFactor 在 [0.2, +inf)，且 gap >= 0.5mm 防除零")
 
-# 前端转速因子边界
-check("speedFactor = Math.min(st.speed / 20, 1.5)" in app_js,
+check("speedFactor = Math.min(st.speed / 20, 1.5)" in frontend_module_js,
       "前端转速因子上限：speedFactor <= 1.5（避免超速）")
 
 # --- 4.5 异常操作处理（异常场景） ---
 print("\n--- 4.5 异常操作处理（异常场景） ---")
-check('action == "reset"' in http_cpp or "action == \"reset\"" in http_cpp,
+check('action == "reset"' in backend_module_cpp or "action == \"reset\"" in backend_module_cpp,
       "后端 RESET 操作：重置为默认状态")
-check('action == "add_grains"' in http_cpp,
+check('action == "add_grains"' in backend_module_cpp,
       "添加谷物操作 add_grains 已实现")
-check('state.operation_time = 0.0' in http_cpp,
+check('state.operation_time = 0.0' in backend_module_cpp,
       "添加谷物/重置时：重置运行时间")
 
 # 前端重置按钮逻辑
-check("gap: 2.0" in app_js
-      and "speed: 15" in app_js and "stone: 'granite'" in app_js,
+check("gap: 2.0" in frontend_module_js
+      and "speed: 15" in frontend_module_js and "stone: 'granite'" in frontend_module_js,
       "前端重置：间隙2mm/转速15/花岗岩/标准初始分布")
-check("setRollerSpeed(15)" in app_js,
+check("setRollerSpeed(15)" in frontend_module_js,
       "重置时同步设置3D场景碾轮转速为默认值")
 
-# 前端异常防护
-check("this.interactive3D?" in app_js or "this.interactive3D &&" in app_js,
+check("this.interactive3D?" in frontend_module_js or "this.interactive3D &&" in frontend_module_js,
       "使用可选链或判空避免 interactive3D 未初始化时崩溃")
-check("if (this.interactive3D)" in app_js,
+check("if (this.interactive3D)" in frontend_module_js,
       "操作前校验 interactive3D 对象存在")
 
 # --- 4.6 操作指引与提示 ---
@@ -576,18 +582,18 @@ check('post_handlers_["/api/interactive/step"]' in http_cpp,
       "POST 路由 /api/interactive/step 已注册")
 check("interactiveStep" in api_js,
       "前端 API 封装 interactiveStep() 存在")
-check("interactive_states_" in http_cpp,
+check("interactive_states_" in backend_module_cpp,
       "多会话状态管理 interactive_states_ 映射存在")
-check("std::lock_guard<std::mutex>" in http_cpp,
+check("std::lock_guard<std::mutex>" in backend_module_cpp,
       "互斥锁保护并发访问交互式状态")
 
 # --- 4.8 3D 场景集成 ---
 print("\n--- 4.8 3D 场景集成 ---")
-check("StoneRoller3D('interactive-three-container')" in app_js,
+check("StoneRoller3D('interactive-three-container')" in frontend_module_js,
       "独立的 StoneRoller3D 实例绑定到虚拟体验容器")
-check("roller3d.onResize()" in app_js,
+check("roller3d.onResize()" in frontend_module_js,
       "视图切换时重新调整 3D 场景尺寸")
-check("roller3d.setRollerSpeed(15)" in app_js,
+check("roller3d.setRollerSpeed(15)" in frontend_module_js,
       "初始设置碾轮转速为默认值 15 rad/s")
 
 
@@ -645,7 +651,7 @@ check("GB/T 9966.1-2001" in common_cpp,
       "石灰岩参数标注 GB/T 9966.1-2001 实验来源")
 check("ISO 7790-1:1985" in common_cpp,
       "玄武岩参数标注 ISO 7790-1:1985 实验来源")
-check("data_source" in http_cpp,
+check("data_source" in backend_module_cpp,
       "stone_properties_to_json() 序列化 data_source 字段")
 
 # 验证每种石材的 data_source 都有值
@@ -725,7 +731,7 @@ check(modern_unit is not None and "rpm" in modern_unit,
       "现代破碎机转速单位为 rpm")
 
 # 验证 JSON 序列化
-check("standard_source" in http_cpp and "capacity_unit" in http_cpp and "speed_unit" in http_cpp,
+check("standard_source" in backend_module_cpp and "capacity_unit" in backend_module_cpp and "speed_unit" in backend_module_cpp,
       "equipment_properties_to_json() 序列化三个新增字段")
 
 print("\n--- 6.3 缺陷3：并联调度物料分配 ---")
@@ -755,21 +761,21 @@ check("efficiency_factor" in common_cpp,
       "总效率计算包含不均衡惩罚")
 
 # 验证 HTTP 接口支持分配方法参数
-check("load_distribution_method" in http_cpp,
+check("load_distribution_method" in backend_module_cpp,
       "handle_calculate_parallel() 解析 load_distribution_method 参数")
-check("per_mill_loads" in http_cpp,
+check("per_mill_loads" in backend_module_cpp,
       "parallel_result_to_json() 序列化 per_mill_loads")
-check("load_imbalance_factor" in http_cpp,
+check("load_imbalance_factor" in backend_module_cpp,
       "parallel_result_to_json() 序列化 load_imbalance_factor")
-check("distribution_method" in http_cpp,
+check("distribution_method" in backend_module_cpp,
       "parallel_result_to_json() 序列化 distribution_method")
 
 # 前端 mock 数据支持
-check("distributionMethod" in app_js,
+check("distributionMethod" in frontend_module_js,
       "前端 generateMockParallelResult 支持 distributionMethod 参数")
-check("loadImbalanceFactor" in app_js,
+check("loadImbalanceFactor" in frontend_module_js,
       "前端计算 loadImbalanceFactor")
-check("perMillLoads" in app_js,
+check("perMillLoads" in frontend_module_js,
       "前端生成 perMillLoads")
 
 # 前端 HTML 控件
@@ -785,25 +791,23 @@ check('id="parallel-load-table"' in index_html,
       "每台负载明细表存在")
 
 print("\n--- 6.4 缺陷4：虚拟体验力反馈 ---")
-check("calculateForceFeedback" in app_js,
+check("calculateForceFeedback" in frontend_module_js,
       "calculateForceFeedback() 力反馈计算函数存在")
-check("updateForceDisplay" in app_js,
+check("updateForceDisplay" in frontend_module_js,
       "updateForceDisplay() 力反馈显示更新函数存在")
 
 # 验证物理模型：F = k × (gap₀ - gap) + μ × speed × hardness
-check("GAP_REF" in app_js,
+check("GAP_REF" in frontend_module_js,
       "力反馈模型定义参考间隙 GAP_REF")
-check("hardnessMap" in app_js,
+check("hardnessMap" in frontend_module_js,
       "力反馈模型定义石材硬度映射")
-check("gapComponent" in app_js,
+check("gapComponent" in frontend_module_js,
       "力反馈模型包含间隙分量")
-check("speedComponent" in app_js,
+check("speedComponent" in frontend_module_js,
       "力反馈模型包含转速分量")
-
-# 验证硬度系数
-check("20.0 * hardness" in app_js,
+check("20.0 * hardness" in frontend_module_js,
       "弹性系数 k = 20.0 × hardness")
-check("0.35 * hardness" in app_js,
+check("0.35 * hardness" in frontend_module_js,
       "摩擦系数 μ = 0.35 × hardness")
 
 # 验证视觉反馈
@@ -817,19 +821,19 @@ check(".force-bar" in style_css,
       "力反馈进度条样式存在")
 
 # 验证事件触发
-check("updateForceDisplay" in app_js,
+check("updateForceDisplay" in frontend_module_js,
       "间隙变化时更新力反馈")
-check("updateForceDisplay" in app_js,
+check("updateForceDisplay" in frontend_module_js,
       "转速变化时更新力反馈")
-check("updateForceDisplay" in app_js,
+check("updateForceDisplay" in frontend_module_js,
       "石材变化时更新力反馈")
 
 # 验证颜色渐变
-check("10b981" in app_js,
+check("10b981" in frontend_module_js,
       "力反馈颜色渐变：绿色（<33%）")
-check("f59e0b" in app_js,
+check("f59e0b" in frontend_module_js,
       "力反馈颜色渐变：黄色（33-66%）")
-check("ef4444" in app_js,
+check("ef4444" in frontend_module_js,
       "力反馈颜色渐变：红色（>66%）")
 
 
