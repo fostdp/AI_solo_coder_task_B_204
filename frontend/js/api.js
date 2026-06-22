@@ -86,6 +86,30 @@ class StoneMillAPI {
         return this.request('/api/thresholds', 'POST', params);
     }
 
+    async getStoneTypes() {
+        return this.request('/api/stones', 'GET');
+    }
+
+    async compareStones(params = {}) {
+        return this.request('/api/stones/compare', 'POST', params);
+    }
+
+    async getEquipmentTypes() {
+        return this.request('/api/equipment', 'GET');
+    }
+
+    async compareEquipment(params = {}) {
+        return this.request('/api/equipment/compare', 'POST', params);
+    }
+
+    async calculateParallel(params = {}) {
+        return this.request('/api/parallel/calculate', 'POST', params);
+    }
+
+    async interactiveStep(params = {}) {
+        return this.request('/api/interactive/step', 'POST', params);
+    }
+
     async testConnection() {
         const startTime = Date.now();
         try {

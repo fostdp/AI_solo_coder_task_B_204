@@ -49,12 +49,25 @@ private:
     std::string handle_set_thresholds(const std::unordered_map<std::string, std::string>& params);
     std::string handle_get_thresholds(const std::unordered_map<std::string, std::string>& params);
 
+    std::string handle_get_stone_types(const std::unordered_map<std::string, std::string>& params);
+    std::string handle_compare_stones(const std::unordered_map<std::string, std::string>& params);
+    std::string handle_get_equipment_types(const std::unordered_map<std::string, std::string>& params);
+    std::string handle_compare_equipment(const std::unordered_map<std::string, std::string>& params);
+    std::string handle_calculate_parallel(const std::unordered_map<std::string, std::string>& params);
+    std::string handle_interactive_step(const std::unordered_map<std::string, std::string>& params);
+
     std::string json_response(bool success, const std::string& data, const std::string& error = "");
     std::string sensor_data_to_json(const SensorData& data);
     std::string alert_to_json(const Alert& alert);
     std::string distribution_to_json(const GrainSizeDistribution& dist);
     std::string dem_result_to_json(const DEMResult& result);
     std::string optimization_result_to_json(const OptimizationResult& result);
+    std::string stone_properties_to_json(const RollerStoneProperties& stone);
+    std::string equipment_properties_to_json(const EquipmentProperties& eq);
+    std::string stone_comparison_to_json(const StoneComparisonResult& result);
+    std::string equipment_comparison_to_json(const EquipmentComparisonResult& result);
+    std::string parallel_result_to_json(const ParallelMillResult& result);
+    std::string interactive_state_to_json(const InteractiveState& state);
 
     ProcessConfig config_;
     std::shared_ptr<ClickHouseClient> db_client_;
@@ -70,6 +83,9 @@ private:
 
     mutable std::mutex optimization_mutex_;
     std::unordered_map<uint32_t, OptimizationResult> last_optimization_results_;
+
+    mutable std::mutex interactive_mutex_;
+    std::unordered_map<uint32_t, InteractiveState> interactive_states_;
 };
 
 }

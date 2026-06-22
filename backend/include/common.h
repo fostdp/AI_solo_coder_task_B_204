@@ -179,15 +179,172 @@ struct BreakageModel {
     double screening_efficiency;
 };
 
+enum class RollerStoneType {
+    GRANITE,
+    SANDSTONE,
+    LIMESTONE,
+    BASALT
+};
+
+struct RollerStoneProperties {
+    RollerStoneType type;
+    std::string name;
+    double hardness;
+    double density;
+    double friction_coeff;
+    double wear_resistance;
+    double breakage_efficiency_factor;
+    double surface_roughness;
+    double compressive_strength;
+};
+
+enum class EquipmentType {
+    ANCIENT_STONE_MILL,
+    MODERN_ROLLER_CRUSHER,
+    MODERN_HAMMER_MILL,
+    MODERN_BALL_MILL
+};
+
+struct EquipmentProperties {
+    EquipmentType type;
+    std::string name;
+    std::string era;
+    double typical_speed_min;
+    double typical_speed_max;
+    double typical_capacity;
+    double energy_efficiency;
+    double breakage_ratio_max;
+    double maintenance_cost;
+    double initial_cost;
+    bool has_multiple_rollers;
+    uint32_t roller_count;
+    RollerStoneType default_stone;
+};
+
+struct StoneComparisonEntry {
+    RollerStoneType stone_type;
+    std::string stone_name;
+    double hardness;
+    GrainSizeDistribution final_distribution;
+    double breakage_rate;
+    double yield;
+    double specific_energy;
+    double wear_rate;
+    double processing_time;
+};
+
+struct StoneComparisonResult {
+    std::vector<StoneComparisonEntry> entries;
+    double baseline_yield;
+    double baseline_breakage_rate;
+    std::string reference_stone;
+};
+
+struct EquipmentComparisonEntry {
+    EquipmentType equipment_type;
+    std::string equipment_name;
+    std::string era;
+    GrainSizeDistribution final_distribution;
+    double breakage_rate;
+    double yield_kg_per_hour;
+    double energy_consumption_kwh_per_ton;
+    double throughput_tph;
+    double efficiency_score;
+    double cost_per_ton;
+};
+
+struct EquipmentComparisonResult {
+    std::vector<EquipmentComparisonEntry> entries;
+    double reference_yield;
+    std::string reference_equipment;
+};
+
+struct ParallelMillConfig {
+    uint32_t mill_count;
+    std::vector<uint32_t> mill_ids;
+    RollerStoneType stone_type;
+    double target_gap;
+    double target_speed;
+    double feed_rate_kg_per_hour;
+    GrainSizeDistribution feed_distribution;
+    double target_fineness;
+};
+
+struct ParallelMillResult {
+    uint32_t mill_count;
+    double total_throughput_tph;
+    double avg_breakage_rate;
+    double avg_yield;
+    double total_energy_kwh;
+    double specific_energy_kwh_per_ton;
+    double efficiency_factor;
+    GrainSizeDistribution combined_distribution;
+    double capacity_utilization;
+    double optimum_mill_count;
+    std::string recommendation;
+};
+
+enum class InteractiveActionType {
+    ADJUST_GAP,
+    ADJUST_SPEED,
+    CHANGE_STONE,
+    CHANGE_GRAIN,
+    ADD_GRAINS,
+    RESET
+};
+
+struct InteractiveState {
+    double current_gap;
+    double current_speed;
+    RollerStoneType stone_type;
+    std::string grain_type;
+    uint32_t particle_count;
+    GrainSizeDistribution current_distribution;
+    double current_yield;
+    double current_breakage_rate;
+    double operation_time;
+};
+
 std::string to_string(AlertType type);
 std::string to_string(AlertSeverity severity);
 AlertType alert_type_from_string(const std::string& s);
 AlertSeverity alert_severity_from_string(const std::string& s);
+
+std::string to_string(RollerStoneType type);
+std::string to_string(EquipmentType type);
+RollerStoneType roller_stone_from_string(const std::string& s);
+EquipmentType equipment_from_string(const std::string& s);
+
+RollerStoneProperties get_roller_stone_properties(RollerStoneType type);
+std::vector<RollerStoneProperties> get_all_roller_stones();
+
+EquipmentProperties get_equipment_properties(EquipmentType type);
+std::vector<EquipmentProperties> get_all_equipment_types();
 
 ProcessConfig default_process_config();
 DEMConfig default_dem_config();
 BreakageModel default_breakage_model();
 OptimizationParams default_optimization_params();
 AlertThresholds default_alert_thresholds();
+InteractiveState default_interactive_state();
+
+StoneComparisonResult compare_stone_types(
+    const DEMConfig& base_config,
+    const BreakageModel& breakage_model,
+    const GrainSizeDistribution& feed_dist,
+    double simulation_time = 0.1
+);
+
+EquipmentComparisonResult compare_equipment_types(
+    const DEMConfig& base_config,
+    const BreakageModel& breakage_model,
+    const GrainSizeDistribution& feed_dist
+);
+
+ParallelMillResult calculate_parallel_mills(
+    const ParallelMillConfig& config,
+    const DEMConfig& dem_config,
+    const BreakageModel& breakage_model
+);
 
 }

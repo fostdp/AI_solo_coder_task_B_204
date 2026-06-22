@@ -384,6 +384,326 @@ std::string HTTPServer::handle_get_thresholds(const std::unordered_map<std::stri
     return json_response(true, ss.str());
 }
 
+std::string HTTPServer::stone_properties_to_json(const RollerStoneProperties& stone) {
+    std::stringstream ss;
+    ss << "{"
+       << "\"type\":\"" << to_string(stone.type) << "\","
+       << "\"name\":\"" << stone.name << "\","
+       << "\"hardness\":" << stone.hardness << ","
+       << "\"density\":" << stone.density << ","
+       << "\"friction_coeff\":" << stone.friction_coeff << ","
+       << "\"wear_resistance\":" << stone.wear_resistance << ","
+       << "\"breakage_efficiency_factor\":" << stone.breakage_efficiency_factor << ","
+       << "\"surface_roughness\":" << stone.surface_roughness << ","
+       << "\"compressive_strength\":" << stone.compressive_strength
+       << "}";
+    return ss.str();
+}
+
+std::string HTTPServer::equipment_properties_to_json(const EquipmentProperties& eq) {
+    std::stringstream ss;
+    ss << "{"
+       << "\"type\":\"" << to_string(eq.type) << "\","
+       << "\"name\":\"" << eq.name << "\","
+       << "\"era\":\"" << eq.era << "\","
+       << "\"typical_speed_min\":" << eq.typical_speed_min << ","
+       << "\"typical_speed_max\":" << eq.typical_speed_max << ","
+       << "\"typical_capacity\":" << eq.typical_capacity << ","
+       << "\"energy_efficiency\":" << eq.energy_efficiency << ","
+       << "\"breakage_ratio_max\":" << eq.breakage_ratio_max << ","
+       << "\"maintenance_cost\":" << eq.maintenance_cost << ","
+       << "\"initial_cost\":" << eq.initial_cost << ","
+       << "\"has_multiple_rollers\":" << (eq.has_multiple_rollers ? "true" : "false") << ","
+       << "\"roller_count\":" << eq.roller_count << ","
+       << "\"default_stone\":\"" << to_string(eq.default_stone) << "\""
+       << "}";
+    return ss.str();
+}
+
+std::string HTTPServer::handle_get_stone_types(const std::unordered_map<std::string, std::string>&) {
+    auto stones = get_all_roller_stones();
+    std::stringstream ss;
+    ss << "[";
+    for (size_t i = 0; i < stones.size(); ++i) {
+        if (i > 0) ss << ",";
+        ss << stone_properties_to_json(stones[i]);
+    }
+    ss << "]";
+    return json_response(true, ss.str());
+}
+
+std::string HTTPServer::stone_comparison_to_json(const StoneComparisonResult& result) {
+    std::stringstream ss;
+    ss << "{"
+       << "\"baseline_yield\":" << result.baseline_yield << ","
+       << "\"baseline_breakage_rate\":" << result.baseline_breakage_rate << ","
+       << "\"reference_stone\":\"" << result.reference_stone << "\","
+       << "\"entries\":[";
+    for (size_t i = 0; i < result.entries.size(); ++i) {
+        if (i > 0) ss << ",";
+        const auto& e = result.entries[i];
+        ss << "{"
+           << "\"stone_type\":\"" << to_string(e.stone_type) << "\","
+           << "\"stone_name\":\"" << e.stone_name << "\","
+           << "\"hardness\":" << e.hardness << ","
+           << "\"final_distribution\":" << distribution_to_json(e.final_distribution) << ","
+           << "\"breakage_rate\":" << e.breakage_rate << ","
+           << "\"yield\":" << e.yield << ","
+           << "\"specific_energy\":" << e.specific_energy << ","
+           << "\"wear_rate\":" << e.wear_rate << ","
+           << "\"processing_time\":" << e.processing_time
+           << "}";
+    }
+    ss << "]}";
+    return ss.str();
+}
+
+std::string HTTPServer::handle_compare_stones(const std::unordered_map<std::string, std::string>& params) {
+    GrainSizeDistribution feed_dist;
+    feed_dist.bins = {0.05, 0.10, 0.20, 0.30, 0.25, 0.10};
+
+    auto it = params.find("feed_bin_0");
+    if (it != params.end()) {
+        for (size_t i = 0; i < GRAIN_SIZE_BINS; ++i) {
+            std::string key = "feed_bin_" + std::to_string(i);
+            auto fit = params.find(key);
+            if (fit != params.end()) {
+                feed_dist.bins[i] = std::stod(fit->second);
+            }
+        }
+    }
+
+    double sim_time = 0.1;
+    it = params.find("sim_time");
+    if (it != params.end()) sim_time = std::stod(it->second);
+
+    DEMConfig dem_cfg = default_dem_config();
+    BreakageModel brk = default_breakage_model();
+
+    auto result = compare_stone_types(dem_cfg, brk, feed_dist, sim_time);
+    return json_response(true, stone_comparison_to_json(result));
+}
+
+std::string HTTPServer::handle_get_equipment_types(const std::unordered_map<std::string, std::string>&) {
+    auto equipments = get_all_equipment_types();
+    std::stringstream ss;
+    ss << "[";
+    for (size_t i = 0; i < equipments.size(); ++i) {
+        if (i > 0) ss << ",";
+        ss << equipment_properties_to_json(equipments[i]);
+    }
+    ss << "]";
+    return json_response(true, ss.str());
+}
+
+std::string HTTPServer::equipment_comparison_to_json(const EquipmentComparisonResult& result) {
+    std::stringstream ss;
+    ss << "{"
+       << "\"reference_yield\":" << result.reference_yield << ","
+       << "\"reference_equipment\":\"" << result.reference_equipment << "\","
+       << "\"entries\":[";
+    for (size_t i = 0; i < result.entries.size(); ++i) {
+        if (i > 0) ss << ",";
+        const auto& e = result.entries[i];
+        ss << "{"
+           << "\"equipment_type\":\"" << to_string(e.equipment_type) << "\","
+           << "\"equipment_name\":\"" << e.equipment_name << "\","
+           << "\"era\":\"" << e.era << "\","
+           << "\"final_distribution\":" << distribution_to_json(e.final_distribution) << ","
+           << "\"breakage_rate\":" << e.breakage_rate << ","
+           << "\"yield_kg_per_hour\":" << e.yield_kg_per_hour << ","
+           << "\"energy_consumption_kwh_per_ton\":" << e.energy_consumption_kwh_per_ton << ","
+           << "\"throughput_tph\":" << e.throughput_tph << ","
+           << "\"efficiency_score\":" << e.efficiency_score << ","
+           << "\"cost_per_ton\":" << e.cost_per_ton
+           << "}";
+    }
+    ss << "]}";
+    return ss.str();
+}
+
+std::string HTTPServer::handle_compare_equipment(const std::unordered_map<std::string, std::string>& params) {
+    GrainSizeDistribution feed_dist;
+    feed_dist.bins = {0.05, 0.10, 0.20, 0.30, 0.25, 0.10};
+
+    auto it = params.find("feed_bin_0");
+    if (it != params.end()) {
+        for (size_t i = 0; i < GRAIN_SIZE_BINS; ++i) {
+            std::string key = "feed_bin_" + std::to_string(i);
+            auto fit = params.find(key);
+            if (fit != params.end()) {
+                feed_dist.bins[i] = std::stod(fit->second);
+            }
+        }
+    }
+
+    DEMConfig dem_cfg = default_dem_config();
+    BreakageModel brk = default_breakage_model();
+
+    auto result = compare_equipment_types(dem_cfg, brk, feed_dist);
+    return json_response(true, equipment_comparison_to_json(result));
+}
+
+std::string HTTPServer::parallel_result_to_json(const ParallelMillResult& result) {
+    std::stringstream ss;
+    ss << "{"
+       << "\"mill_count\":" << result.mill_count << ","
+       << "\"total_throughput_tph\":" << result.total_throughput_tph << ","
+       << "\"avg_breakage_rate\":" << result.avg_breakage_rate << ","
+       << "\"avg_yield\":" << result.avg_yield << ","
+       << "\"total_energy_kwh\":" << result.total_energy_kwh << ","
+       << "\"specific_energy_kwh_per_ton\":" << result.specific_energy_kwh_per_ton << ","
+       << "\"efficiency_factor\":" << result.efficiency_factor << ","
+       << "\"combined_distribution\":" << distribution_to_json(result.combined_distribution) << ","
+       << "\"capacity_utilization\":" << result.capacity_utilization << ","
+       << "\"optimum_mill_count\":" << result.optimum_mill_count << ","
+       << "\"recommendation\":\"" << result.recommendation << "\""
+       << "}";
+    return ss.str();
+}
+
+std::string HTTPServer::handle_calculate_parallel(const std::unordered_map<std::string, std::string>& params) {
+    ParallelMillConfig config{};
+    config.mill_count = 3;
+    config.target_gap = 2.0;
+    config.target_speed = 15.0;
+    config.stone_type = RollerStoneType::GRANITE;
+    config.feed_rate_kg_per_hour = 1000.0;
+    config.target_fineness = 0.4;
+    config.feed_distribution.bins = {0.05, 0.10, 0.20, 0.30, 0.25, 0.10};
+
+    auto it = params.find("mill_count");
+    if (it != params.end()) config.mill_count = static_cast<uint32_t>(std::stoi(it->second));
+    it = params.find("target_gap");
+    if (it != params.end()) config.target_gap = std::stod(it->second);
+    it = params.find("target_speed");
+    if (it != params.end()) config.target_speed = std::stod(it->second);
+    it = params.find("stone_type");
+    if (it != params.end()) config.stone_type = roller_stone_from_string(it->second);
+    it = params.find("feed_rate_kg_per_hour");
+    if (it != params.end()) config.feed_rate_kg_per_hour = std::stod(it->second);
+
+    for (size_t i = 0; i < GRAIN_SIZE_BINS; ++i) {
+        std::string key = "feed_bin_" + std::to_string(i);
+        auto fit = params.find(key);
+        if (fit != params.end()) {
+            config.feed_distribution.bins[i] = std::stod(fit->second);
+        }
+    }
+
+    DEMConfig dem_cfg = default_dem_config();
+    BreakageModel brk = default_breakage_model();
+
+    auto result = calculate_parallel_mills(config, dem_cfg, brk);
+    return json_response(true, parallel_result_to_json(result));
+}
+
+std::string HTTPServer::interactive_state_to_json(const InteractiveState& state) {
+    std::stringstream ss;
+    ss << "{"
+       << "\"current_gap\":" << state.current_gap << ","
+       << "\"current_speed\":" << state.current_speed << ","
+       << "\"stone_type\":\"" << to_string(state.stone_type) << "\","
+       << "\"grain_type\":\"" << state.grain_type << "\","
+       << "\"particle_count\":" << state.particle_count << ","
+       << "\"current_distribution\":" << distribution_to_json(state.current_distribution) << ","
+       << "\"current_yield\":" << state.current_yield << ","
+       << "\"current_breakage_rate\":" << state.current_breakage_rate << ","
+       << "\"operation_time\":" << state.operation_time
+       << "}";
+    return ss.str();
+}
+
+static GrainSizeDistribution evolve_distribution(
+    const GrainSizeDistribution& current,
+    double speed,
+    double gap,
+    double stone_eff,
+    double dt
+) {
+    GrainSizeDistribution dist = current;
+    double speed_factor = std::min(speed / 20.0, 1.5);
+    double gap_factor = std::max(0.2, 2.0 / std::max(gap, 0.5));
+    double effective_breakage = 0.5 * stone_eff * speed_factor * gap_factor * dt * 2.0;
+
+    std::array<double, GRAIN_SIZE_BINS> break_to = {0};
+    for (size_t i = GRAIN_SIZE_BINS - 1; i > 0; --i) {
+        double broken = dist.bins[i] * std::min(effective_breakage * (i + 1) / 6.0, 0.5);
+        dist.bins[i] -= broken;
+        for (size_t j = 0; j < i; ++j) {
+            double frac = 1.0 / i;
+            break_to[j] += broken * frac * (1.0 + (i - j) * 0.1);
+        }
+    }
+    for (size_t i = 0; i < GRAIN_SIZE_BINS; ++i) {
+        dist.bins[i] += break_to[i];
+    }
+    dist.normalize();
+    return dist;
+}
+
+std::string HTTPServer::handle_interactive_step(const std::unordered_map<std::string, std::string>& params) {
+    std::lock_guard<std::mutex> lock(interactive_mutex_);
+
+    uint32_t session_id = 0;
+    auto it = params.find("session_id");
+    if (it != params.end()) session_id = static_cast<uint32_t>(std::stoi(it->second));
+
+    InteractiveState state;
+    auto state_it = interactive_states_.find(session_id);
+    if (state_it == interactive_states_.end()) {
+        state = default_interactive_state();
+        interactive_states_[session_id] = state;
+    } else {
+        state = state_it->second;
+    }
+
+    std::string action;
+    it = params.find("action");
+    if (it != params.end()) action = it->second;
+
+    if (action == "adjust_gap") {
+        it = params.find("gap");
+        if (it != params.end()) state.current_gap = std::max(0.1, std::min(10.0, std::stod(it->second)));
+    } else if (action == "adjust_speed") {
+        it = params.find("speed");
+        if (it != params.end()) state.current_speed = std::max(1.0, std::min(60.0, std::stod(it->second)));
+    } else if (action == "change_stone") {
+        it = params.find("stone_type");
+        if (it != params.end()) state.stone_type = roller_stone_from_string(it->second);
+    } else if (action == "change_grain") {
+        it = params.find("grain_type");
+        if (it != params.end()) state.grain_type = it->second;
+    } else if (action == "add_grains") {
+        state.current_distribution.bins = {0.05, 0.10, 0.20, 0.30, 0.25, 0.10};
+        state.operation_time = 0.0;
+    } else if (action == "reset") {
+        state = default_interactive_state();
+    }
+
+    double step_dt = 0.05;
+    it = params.find("step_dt");
+    if (it != params.end()) step_dt = std::stod(it->second);
+
+    auto stone = get_roller_stone_properties(state.stone_type);
+    state.current_distribution = evolve_distribution(
+        state.current_distribution,
+        state.current_speed,
+        state.current_gap,
+        stone.breakage_efficiency_factor,
+        step_dt
+    );
+
+    state.operation_time += step_dt;
+    double fine_ratio = state.current_distribution.bins[0] + state.current_distribution.bins[1];
+    state.current_breakage_rate = fine_ratio;
+    state.current_yield = 3.0 + fine_ratio * 12.0;
+
+    interactive_states_[session_id] = state;
+
+    return json_response(true, interactive_state_to_json(state));
+}
+
 void HTTPServer::register_routes() {
     get_handlers_["/api/sensor_data"] = [this](const auto& p) { return handle_get_sensor_data(p); };
     get_handlers_["/api/alerts"] = [this](const auto& p) { return handle_get_alerts(p); };
@@ -394,11 +714,21 @@ void HTTPServer::register_routes() {
     get_handlers_["/api/optimization/result"] = [this](const auto& p) { return handle_get_optimization_result(p); };
     get_handlers_["/api/status"] = [this](const auto& p) { return handle_get_current_status(p); };
     get_handlers_["/api/thresholds"] = [this](const auto& p) { return handle_get_thresholds(p); };
+    get_handlers_["/api/stones"] = [this](const auto& p) { return handle_get_stone_types(p); };
+    get_handlers_["/api/stones/compare"] = [this](const auto& p) { return handle_compare_stones(p); };
+    get_handlers_["/api/equipment"] = [this](const auto& p) { return handle_get_equipment_types(p); };
+    get_handlers_["/api/equipment/compare"] = [this](const auto& p) { return handle_compare_equipment(p); };
+    get_handlers_["/api/parallel/calculate"] = [this](const auto& p) { return handle_calculate_parallel(p); };
+    get_handlers_["/api/interactive/step"] = [this](const auto& p) { return handle_interactive_step(p); };
 
     post_handlers_["/api/alerts/resolve"] = [this](const auto& p) { return handle_resolve_alert(p); };
     post_handlers_["/api/dem/simulate"] = [this](const auto& p) { return handle_run_dem_simulation(p); };
     post_handlers_["/api/optimize"] = [this](const auto& p) { return handle_run_optimization(p); };
     post_handlers_["/api/thresholds"] = [this](const auto& p) { return handle_set_thresholds(p); };
+    post_handlers_["/api/stones/compare"] = [this](const auto& p) { return handle_compare_stones(p); };
+    post_handlers_["/api/equipment/compare"] = [this](const auto& p) { return handle_compare_equipment(p); };
+    post_handlers_["/api/parallel/calculate"] = [this](const auto& p) { return handle_calculate_parallel(p); };
+    post_handlers_["/api/interactive/step"] = [this](const auto& p) { return handle_interactive_step(p); };
 }
 
 void HTTPServer::worker_thread() {

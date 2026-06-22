@@ -22,6 +22,10 @@
             <button class="nav-btn active" data-view="dashboard">数据概览</button>
             <button class="nav-btn" data-view="simulation">3D仿真</button>
             <button class="nav-btn" data-view="optimization">粒度优化</button>
+            <button class="nav-btn" data-view="stones">石材对比</button>
+            <button class="nav-btn" data-view="equipment">跨时代对比</button>
+            <button class="nav-btn" data-view="parallel">并联产能</button>
+            <button class="nav-btn" data-view="interactive">虚拟体验</button>
             <button class="nav-btn" data-view="alerts">告警中心</button>
             <button class="nav-btn" data-view="settings">系统设置</button>
         </nav>
@@ -396,6 +400,273 @@
                             <button id="btn-test-connection" class="btn">测试连接</button>
                         </div>
                         <div id="connection-test-result"></div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="view-stones" class="view">
+                <div class="stones-container">
+                    <div class="card stones-header">
+                        <h3>碾轮石材粉碎效率对比</h3>
+                        <p class="section-desc">不同石材材质的碾轮对谷物粉碎效果、能耗、磨损的综合对比分析</p>
+                        <div class="control-group inline">
+                            <label>仿真时长:</label>
+                            <input type="range" id="stone-sim-time" min="0.05" max="0.5" value="0.1" step="0.05">
+                            <span id="stone-sim-time-value">0.1 s</span>
+                        </div>
+                        <button id="btn-compare-stones" class="btn btn-primary">开始对比</button>
+                    </div>
+
+                    <div class="card stones-chart-card wide">
+                        <h3>粒度分布对比</h3>
+                        <canvas id="stone-dist-chart"></canvas>
+                    </div>
+
+                    <div class="card stones-stats-card">
+                        <h3>关键指标对比</h3>
+                        <div class="stone-compare-table" id="stone-compare-table">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>石材</th>
+                                        <th>硬度</th>
+                                        <th>破碎率</th>
+                                        <th>产量</th>
+                                        <th>比能耗</th>
+                                        <th>磨损率</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="stone-table-body">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="card stone-detail-card">
+                        <h3>石材属性详解</h3>
+                        <div id="stone-detail-panel">
+                            <p class="empty-text">选择表格中一行查看详细属性</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="view-equipment" class="view">
+                <div class="equipment-container">
+                    <div class="card equipment-header">
+                        <h3>跨时代粉碎设备对比</h3>
+                        <p class="section-desc">从古代石碾到现代破碎设备，跨越千年的粉碎技术演进</p>
+                        <button id="btn-compare-equipment" class="btn btn-primary">生成对比</button>
+                    </div>
+
+                    <div class="equipment-timeline">
+                        <div class="timeline-item ancient">
+                            <div class="timeline-dot"></div>
+                            <div class="timeline-content">
+                                <h4>古代 (公元前2000年)</h4>
+                                <p>石磨、石碾 - 人力/畜力驱动</p>
+                            </div>
+                        </div>
+                        <div class="timeline-item modern">
+                            <div class="timeline-dot"></div>
+                            <div class="timeline-content">
+                                <h4>近代 (19世纪)</h4>
+                                <p>辊式破碎机 - 蒸汽机驱动</p>
+                            </div>
+                        </div>
+                        <div class="timeline-item modern">
+                            <div class="timeline-dot"></div>
+                            <div class="timeline-content">
+                                <h4>现代 (20世纪)</h4>
+                                <p>锤式粉碎机、球磨机 - 电力驱动</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card equipment-compare-card wide">
+                        <h3>设备性能雷达对比</h3>
+                        <canvas id="equipment-radar-chart"></canvas>
+                    </div>
+
+                    <div class="card equipment-table-card">
+                        <h3>详细参数对比</h3>
+                        <div class="equipment-table" id="equipment-table">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>设备</th>
+                                        <th>时代</th>
+                                        <th>产能(kg/h)</th>
+                                        <th>能耗(kWh/t)</th>
+                                        <th>破碎比</th>
+                                        <th>效率评分</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="equipment-table-body">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="view-parallel" class="view">
+                <div class="parallel-container">
+                    <div class="card parallel-controls">
+                        <h3>多台石碾并联产能优化</h3>
+                        <div class="control-group">
+                            <label>石碾数量: <span id="parallel-count-value">3</span> 台</label>
+                            <input type="range" id="parallel-count" min="1" max="20" value="3" step="1">
+                        </div>
+                        <div class="control-group">
+                            <label>目标碾轮间隙: <span id="parallel-gap-value">2.0</span> mm</label>
+                            <input type="range" id="parallel-gap" min="0.5" max="5" value="2" step="0.1">
+                        </div>
+                        <div class="control-group">
+                            <label>目标转速: <span id="parallel-speed-value">15</span> rad/s</label>
+                            <input type="range" id="parallel-speed" min="5" max="30" value="15" step="0.5">
+                        </div>
+                        <div class="control-group">
+                            <label>碾轮石材:</label>
+                            <select id="parallel-stone">
+                                <option value="granite">花岗岩</option>
+                                <option value="sandstone">砂岩</option>
+                                <option value="limestone">石灰岩</option>
+                                <option value="basalt">玄武岩</option>
+                            </select>
+                        </div>
+                        <div class="control-group">
+                            <label>进料速率: <span id="parallel-feed-value">1000</span> kg/h</label>
+                            <input type="range" id="parallel-feed" min="100" max="5000" value="1000" step="100">
+                        </div>
+                        <button id="btn-calc-parallel" class="btn btn-primary">计算产能</button>
+                    </div>
+
+                    <div class="card parallel-result">
+                        <h3>产能分析结果</h3>
+                        <div class="parallel-stats">
+                            <div class="stat-box highlight">
+                                <div class="stat-label">总产能</div>
+                                <div class="stat-value" id="parallel-throughput">--</div>
+                                <div class="stat-unit">吨/小时</div>
+                            </div>
+                            <div class="stat-box">
+                                <div class="stat-label">平均破碎率</div>
+                                <div class="stat-value" id="parallel-breakage">--</div>
+                                <div class="stat-unit">%</div>
+                            </div>
+                            <div class="stat-box">
+                                <div class="stat-label">比能耗</div>
+                                <div class="stat-value" id="parallel-energy">--</div>
+                                <div class="stat-unit">kWh/t</div>
+                            </div>
+                            <div class="stat-box">
+                                <div class="stat-label">设备利用率</div>
+                                <div class="stat-value" id="parallel-utilization">--</div>
+                                <div class="stat-unit">%</div>
+                            </div>
+                            <div class="stat-box">
+                                <div class="stat-label">效率系数</div>
+                                <div class="stat-value" id="parallel-efficiency">--</div>
+                                <div class="stat-unit">%</div>
+                            </div>
+                            <div class="stat-box recommended">
+                                <div class="stat-label">推荐台数</div>
+                                <div class="stat-value" id="parallel-optimum">--</div>
+                                <div class="stat-unit">台</div>
+                            </div>
+                        </div>
+                        <div class="recommendation-box" id="parallel-recommendation">
+                            请点击"计算产能"查看分析结果
+                        </div>
+                    </div>
+
+                    <div class="card parallel-chart-card wide">
+                        <h3>粒度分布</h3>
+                        <canvas id="parallel-dist-chart"></canvas>
+                    </div>
+
+                    <div class="card parallel-curve-card">
+                        <h3>产能与数量关系曲线</h3>
+                        <canvas id="parallel-curve-chart"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <section id="view-interactive" class="view">
+                <div class="interactive-container">
+                    <div class="card interactive-scene">
+                        <h3>虚拟石碾操作体验</h3>
+                        <div id="interactive-three-container"></div>
+                        <div class="interactive-hint">
+                            <span>💡 拖动滑块调节参数，实时观察粒度变化</span>
+                        </div>
+                    </div>
+
+                    <div class="card interactive-controls">
+                        <h3>操作控制台</h3>
+                        <div class="control-group">
+                            <label>碾轮间隙: <span id="inter-gap-value">2.0</span> mm</label>
+                            <input type="range" id="inter-gap" min="0.5" max="5" value="2" step="0.1">
+                        </div>
+                        <div class="control-group">
+                            <label>碾轮转速: <span id="inter-speed-value">15</span> rad/s</label>
+                            <input type="range" id="inter-speed" min="5" max="30" value="15" step="0.5">
+                        </div>
+                        <div class="control-group">
+                            <label>碾轮石材:</label>
+                            <select id="inter-stone">
+                                <option value="granite">花岗岩</option>
+                                <option value="sandstone">砂岩</option>
+                                <option value="limestone">石灰岩</option>
+                                <option value="basalt">玄武岩</option>
+                            </select>
+                        </div>
+                        <div class="control-group">
+                            <label>谷物种类:</label>
+                            <select id="inter-grain">
+                                <option value="wheat">小麦</option>
+                                <option value="rice">水稻</option>
+                                <option value="corn">玉米</option>
+                                <option value="soy">大豆</option>
+                                <option value="millet">小米</option>
+                            </select>
+                        </div>
+                        <div class="button-group">
+                            <button id="btn-inter-add" class="btn btn-primary">添加谷物</button>
+                            <button id="btn-inter-reset" class="btn">重置</button>
+                        </div>
+
+                        <div class="interactive-stats-mini">
+                            <div class="mini-stat">
+                                <span class="mini-label">细粉占比</span>
+                                <span class="mini-value" id="inter-fine">--%</span>
+                            </div>
+                            <div class="mini-stat">
+                                <span class="mini-label">当前产量</span>
+                                <span class="mini-value" id="inter-yield">-- kg/h</span>
+                            </div>
+                            <div class="mini-stat">
+                                <span class="mini-label">运行时间</span>
+                                <span class="mini-value" id="inter-time">-- s</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card interactive-dist-card wide">
+                        <h3>实时粒度分布</h3>
+                        <canvas id="inter-dist-chart"></canvas>
+                    </div>
+
+                    <div class="card interactive-guide">
+                        <h3>📜 古代石碾操作指南</h3>
+                        <ul class="guide-list">
+                            <li><strong>间隙越小</strong>，粉碎越细，但产量降低</li>
+                            <li><strong>转速越快</strong>，破碎效率越高，但能耗增加</li>
+                            <li><strong>砂岩碾轮</strong> 破碎效率最高，但磨损最快</li>
+                            <li><strong>玄武岩碾轮</strong> 最耐磨，但初期投入大</li>
+                            <li><strong>花岗岩</strong> 是综合性价比最优的选择</li>
+                        </ul>
                     </div>
                 </div>
             </section>

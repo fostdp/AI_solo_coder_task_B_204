@@ -221,6 +221,12 @@ class StoneMillApp {
                 this.mill3D.resize();
             }, 100);
         }
+
+        if (viewName === 'interactive' && this.interactive3D?.roller3d) {
+            setTimeout(() => {
+                this.interactive3D.roller3d.onResize();
+            }, 150);
+        }
     }
 
     loadViewData(viewName) {
@@ -233,6 +239,18 @@ class StoneMillApp {
                 break;
             case 'optimization':
                 this.refreshOptimizationResult();
+                break;
+            case 'stones':
+                this.refreshStoneComparison();
+                break;
+            case 'equipment':
+                this.refreshEquipmentComparison();
+                break;
+            case 'parallel':
+                this.refreshParallelCalculation();
+                break;
+            case 'interactive':
+                this.initInteractive3D();
                 break;
         }
     }
@@ -247,6 +265,10 @@ class StoneMillApp {
         this.initOptimizationControls();
         this.initAlertFilters();
         this.initSettingsControls();
+        this.initStoneComparison();
+        this.initEquipmentComparison();
+        this.initParallelCalculation();
+        this.initInteractiveExperience();
     }
 
     initSimulationControls() {
@@ -884,6 +906,797 @@ class StoneMillApp {
 
     delay(ms) {
         return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    generateMockStoneComparison() {
+        const stones = [
+            { type: 'granite', name: '花岗岩', hardness: 6.5, efficiency: 1.0, wear: 0.08 },
+            { type: 'sandstone', name: '砂岩', hardness: 4.5, efficiency: 1.25, wear: 0.35 },
+            { type: 'limestone', name: '石灰岩', hardness: 3.5, efficiency: 0.9, wear: 0.45 },
+            { type: 'basalt', name: '玄武岩', hardness: 7.0, efficiency: 1.1, wear: 0.05 }
+        ];
+        const entries = stones.map(s => {
+            const baseFine = 0.25;
+            const fineRatio = Math.min(baseFine * s.efficiency, 0.6);
+            const dist = [
+                fineRatio * 0.4,
+                fineRatio * 0.6,
+                0.15 + (1 - s.efficiency) * 0.1,
+                0.2 + (1 - s.efficiency) * 0.05,
+                0.15 + (1 - s.efficiency) * 0.05,
+                0.1 + (1 - s.efficiency) * 0.1
+            ];
+            const sum = dist.reduce((a, b) => a + b, 0);
+            for (let i = 0; i < dist.length; i++) dist[i] /= sum;
+            return {
+                stone_type: s.type,
+                stone_name: s.name,
+                hardness: s.hardness,
+                breakage_rate: fineRatio,
+                yield: 5 + fineRatio * 12 * s.efficiency,
+                specific_energy: 0.5 + (1 - s.efficiency) * 0.8,
+                wear_rate: s.wear * 0.01,
+                final_distribution: dist,
+                processing_time: 0.1 * (1 + (1 - s.efficiency) * 0.3)
+            };
+        });
+        return {
+            baseline_yield: entries[0].yield,
+            baseline_breakage_rate: entries[0].breakage_rate,
+            reference_stone: '花岗岩',
+            entries
+        };
+    }
+
+    initStoneComparison() {
+        const slider = document.getElementById('stone-sim-time');
+        if (slider) {
+            slider.addEventListener('input', (e) => {
+                document.getElementById('stone-sim-time-value').textContent = e.target.value + ' s';
+            });
+        }
+
+        const btn = document.getElementById('btn-compare-stones');
+        if (btn) {
+            btn.addEventListener('click', () => this.refreshStoneComparison());
+        }
+    }
+
+    async refreshStoneComparison() {
+        try {
+            const result = await api.compareStones({ sim_time: 0.1 });
+            if (result.success && result.data) {
+                this.renderStoneComparison(result.data);
+            } else {
+                this.renderStoneComparison(this.generateMockStoneComparison());
+            }
+        } catch (error) {
+            this.renderStoneComparison(this.generateMockStoneComparison());
+        }
+    }
+
+    renderStoneComparison(data) {
+        const canvas = document.getElementById('stone-dist-chart');
+        if (canvas && this.charts) {
+            if (!this.charts.stoneDist) {
+                this.charts.stoneDist = this.createMultiBarChart('stone-dist-chart', data.entries.map(e => e.stone_name), data.entries.map(e => e.final_distribution));
+            } else {
+                this.updateMultiBarChart(this.charts.stoneDist, data.entries.map(e => e.stone_name), data.entries.map(e => e.final_distribution));
+            }
+        }
+
+        const tbody = document.getElementById('stone-table-body');
+        if (tbody) {
+            tbody.innerHTML = '';
+            data.entries.forEach((entry, idx) => {
+                const tr = document.createElement('tr');
+                tr.dataset.type = entry.stone_type;
+                tr.innerHTML = `
+                    <td><strong>${entry.stone_name}</strong></td>
+                    <td>${entry.hardness ? entry.hardness.toFixed(1) : '-'}</td>
+                    <td>${(entry.breakage_rate * 100).toFixed(1)}%</td>
+                    <td>${entry.yield.toFixed(2)} kg/h</td>
+                    <td>${entry.specific_energy.toFixed(2)}</td>
+                    <td>${(entry.wear_rate * 100).toFixed(2)}%</td>
+                `;
+                tr.addEventListener('click', () => {
+                    document.querySelectorAll('#stone-table-body tr').forEach(r => r.classList.remove('selected'));
+                    tr.classList.add('selected');
+                    this.showStoneDetail(entry);
+                });
+                tbody.appendChild(tr);
+            });
+        }
+    }
+
+    showStoneDetail(entry) {
+        const panel = document.getElementById('stone-detail-panel');
+        if (!panel) return;
+        const stoneInfo = {
+            granite: { desc: '花岗岩是火山岩的一种，质地坚硬致密，是制作石碾的传统优质材料。', color: '#f39c12' },
+            sandstone: { desc: '砂岩由砂粒胶结而成，表面粗糙，研磨效果好但磨损较快。', color: '#e67e22' },
+            limestone: { desc: '石灰岩质地较软，易于加工，古代常用作初级粉碎设备。', color: '#95a5a6' },
+            basalt: { desc: '玄武岩是火山喷出岩，质地极硬，耐磨性极佳，但加工困难。', color: '#2c3e50' }
+        };
+        const info = stoneInfo[entry.stone_type] || { desc: '', color: '#fff' };
+        panel.innerHTML = `
+            <div style="margin-bottom:1rem;padding-bottom:0.8rem;border-bottom:1px solid rgba(255,255,255,0.1);">
+                <h4 style="color:${info.color};margin-bottom:0.5rem;">${entry.stone_name}</h4>
+                <p style="font-size:0.85rem;color:#95a5a6;line-height:1.6;">${info.desc}</p>
+            </div>
+            <div class="detail-item"><span class="label">莫氏硬度</span><span class="value">${entry.hardness ? entry.hardness.toFixed(1) : '-'}</span></div>
+            <div class="detail-item"><span class="label">破碎效率系数</span><span class="value">${(entry.breakage_rate / 0.25).toFixed(2)}</span></div>
+            <div class="detail-item"><span class="label">单位产量</span><span class="value">${entry.yield.toFixed(2)} kg/h</span></div>
+            <div class="detail-item"><span class="label">比能耗</span><span class="value">${entry.specific_energy.toFixed(2)} kWh/t</span></div>
+            <div class="detail-item"><span class="label">磨损率</span><span class="value">${(entry.wear_rate * 100).toFixed(2)}%/h</span></div>
+            <div class="detail-item"><span class="label">处理时间</span><span class="value">${entry.processing_time.toFixed(3)} s</span></div>
+        `;
+    }
+
+    createMultiBarChart(canvasId, labels, dataArrays) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return null;
+        const ctx = canvas.getContext('2d');
+        const chart = {
+            canvas, ctx, labels, dataArrays,
+            colors: ['#e74c3c', '#f39c12', '#3498db', '#2ecc71', '#9b59b6', '#e67e22'],
+            binLabels: ['0-1mm', '1-2mm', '2-3mm', '3-4mm', '4-5mm', '>5mm']
+        };
+        this._resizeMultiBar(chart);
+        this._drawMultiBar(chart);
+        window.addEventListener('resize', () => {
+            this._resizeMultiBar(chart);
+            this._drawMultiBar(chart);
+        });
+        return chart;
+    }
+
+    _resizeMultiBar(chart) {
+        const rect = chart.canvas.getBoundingClientRect();
+        chart.canvas.width = rect.width * window.devicePixelRatio;
+        chart.canvas.height = rect.height * window.devicePixelRatio;
+        chart.ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        chart.width = rect.width;
+        chart.height = rect.height;
+    }
+
+    _drawMultiBar(chart) {
+        const { ctx, width, height, labels, dataArrays, colors, binLabels } = chart;
+        ctx.clearRect(0, 0, width, height);
+
+        const padding = { top: 40, right: 20, bottom: 50, left: 60 };
+        const chartW = width - padding.left - padding.right;
+        const chartH = height - padding.top - padding.bottom;
+
+        const binCount = 6;
+        const groupWidth = chartW / binCount;
+        const barWidth = (groupWidth * 0.7) / labels.length;
+        const barGap = groupWidth * 0.15;
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 5; i++) {
+            const y = padding.top + (chartH / 5) * i;
+            ctx.beginPath();
+            ctx.moveTo(padding.left, y);
+            ctx.lineTo(width - padding.right, y);
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(255,255,255,0.5)';
+            ctx.font = '11px sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText((100 - i * 20).toFixed(0) + '%', padding.left - 8, y + 4);
+        }
+
+        for (let i = 0; i < binCount; i++) {
+            const groupX = padding.left + i * groupWidth + barGap / 2;
+            for (let j = 0; j < labels.length; j++) {
+                const x = groupX + j * barWidth;
+                const value = dataArrays[j][i] || 0;
+                const barH = (value / 0.6) * chartH;
+                const y = padding.top + chartH - barH;
+
+                const gradient = ctx.createLinearGradient(x, y, x, y + barH);
+                gradient.addColorStop(0, colors[j % colors.length]);
+                gradient.addColorStop(1, this._adjustColor(colors[j % colors.length], -30));
+
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.roundRect(x, y, barWidth - 2, barH, 2);
+                ctx.fill();
+            }
+
+            ctx.fillStyle = 'rgba(255,255,255,0.6)';
+            ctx.font = '11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(binLabels[i], groupX + groupWidth / 2 - barGap / 2, height - padding.bottom + 20);
+        }
+
+        const legendY = 10;
+        let legendX = width - padding.right;
+        for (let j = labels.length - 1; j >= 0; j--) {
+            const label = labels[j];
+            ctx.font = '12px sans-serif';
+            const textW = ctx.measureText(label).width;
+            legendX -= textW + 20;
+            ctx.fillStyle = colors[j % colors.length];
+            ctx.fillRect(legendX, legendY, 12, 12);
+            ctx.fillStyle = '#e4e4e4';
+            ctx.textAlign = 'left';
+            ctx.fillText(label, legendX + 18, legendY + 10);
+            legendX -= 15;
+        }
+    }
+
+    updateMultiBarChart(chart, labels, dataArrays) {
+        if (!chart) return;
+        chart.labels = labels;
+        chart.dataArrays = dataArrays;
+        this._drawMultiBar(chart);
+    }
+
+    _adjustColor(color, amount) {
+        const hex = color.replace('#', '');
+        const r = Math.max(0, Math.min(255, parseInt(hex.substr(0, 2), 16) + amount));
+        const g = Math.max(0, Math.min(255, parseInt(hex.substr(2, 2), 16) + amount));
+        const b = Math.max(0, Math.min(255, parseInt(hex.substr(4, 2), 16) + amount));
+        return `rgb(${r}, ${g}, ${b})`;
+    }
+
+    generateMockEquipmentComparison() {
+        const equipments = [
+            { type: 'ancient_stone_mill', name: '古代石碾', era: '古代', speedMax: 15, capacity: 50, efficiency: 0.35, breakageRatio: 8, costPerTon: 50, energy: 150, score: 0.35 },
+            { type: 'modern_roller_crusher', name: '现代辊式破碎机', era: '近代', speedMax: 80, capacity: 2000, efficiency: 0.75, breakageRatio: 20, costPerTon: 15, energy: 50, score: 0.75 },
+            { type: 'modern_hammer_mill', name: '现代锤式粉碎机', era: '现代', speedMax: 3000, capacity: 5000, efficiency: 0.6, breakageRatio: 50, costPerTon: 20, energy: 80, score: 0.65 },
+            { type: 'modern_ball_mill', name: '现代球磨机', era: '现代', speedMax: 30, capacity: 8000, efficiency: 0.5, breakageRatio: 100, costPerTon: 25, energy: 100, score: 0.55 }
+        ];
+        const entries = equipments.map(eq => {
+            const fineRatio = Math.min(0.2 + eq.breakageRatio * 0.008, 0.9);
+            const dist = [
+                fineRatio * 0.5,
+                fineRatio * 0.5,
+                (1 - fineRatio) * 0.3,
+                (1 - fineRatio) * 0.25,
+                (1 - fineRatio) * 0.25,
+                (1 - fineRatio) * 0.2
+            ];
+            const sum = dist.reduce((a, b) => a + b, 0);
+            for (let i = 0; i < dist.length; i++) dist[i] /= sum;
+            return {
+                equipment_type: eq.type,
+                equipment_name: eq.name,
+                era: eq.era,
+                final_distribution: dist,
+                breakage_rate: fineRatio,
+                yield_kg_per_hour: eq.capacity,
+                energy_consumption_kwh_per_ton: eq.energy,
+                throughput_tph: eq.capacity / 1000,
+                efficiency_score: eq.score,
+                cost_per_ton: eq.costPerTon
+            };
+        });
+        return {
+            reference_yield: entries[0].yield_kg_per_hour,
+            reference_equipment: '古代石碾',
+            entries
+        };
+    }
+
+    initEquipmentComparison() {
+        const btn = document.getElementById('btn-compare-equipment');
+        if (btn) {
+            btn.addEventListener('click', () => this.refreshEquipmentComparison());
+        }
+    }
+
+    async refreshEquipmentComparison() {
+        try {
+            const result = await api.compareEquipment();
+            if (result.success && result.data) {
+                this.renderEquipmentComparison(result.data);
+            } else {
+                this.renderEquipmentComparison(this.generateMockEquipmentComparison());
+            }
+        } catch (error) {
+            this.renderEquipmentComparison(this.generateMockEquipmentComparison());
+        }
+    }
+
+    renderEquipmentComparison(data) {
+        const canvas = document.getElementById('equipment-radar-chart');
+        if (canvas) {
+            this._drawRadarChart(canvas, data.entries);
+        }
+
+        const tbody = document.getElementById('equipment-table-body');
+        if (tbody) {
+            tbody.innerHTML = '';
+            data.entries.forEach(entry => {
+                const tr = document.createElement('tr');
+                const eraClass = entry.era === '古代' ? 'ancient' : 'modern';
+                tr.innerHTML = `
+                    <td><strong>${entry.equipment_name}</strong></td>
+                    <td><span class="era-badge ${eraClass}">${entry.era}</span></td>
+                    <td>${entry.yield_kg_per_hour.toFixed(0)}</td>
+                    <td>${entry.energy_consumption_kwh_per_ton.toFixed(1)}</td>
+                    <td>${(entry.breakage_rate * 100).toFixed(0)}%</td>
+                    <td>${(entry.efficiency_score * 100).toFixed(0)}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+    }
+
+    _drawRadarChart(canvas, entries) {
+        const ctx = canvas.getContext('2d');
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = rect.width * window.devicePixelRatio;
+        canvas.height = rect.height * window.devicePixelRatio;
+        ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        const w = rect.width;
+        const h = rect.height;
+
+        ctx.clearRect(0, 0, w, h);
+
+        const cx = w / 2;
+        const cy = h / 2;
+        const radius = Math.min(w, h) * 0.35;
+        const labels = ['产能', '能效', '破碎比', '经济性', '可靠性'];
+        const axes = 5;
+        const colors = ['#f39c12', '#3498db', '#2ecc71', '#9b59b6'];
+
+        for (let ring = 1; ring <= 5; ring++) {
+            const r = radius * (ring / 5);
+            ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+            ctx.beginPath();
+            for (let i = 0; i <= axes; i++) {
+                const angle = (i / axes) * Math.PI * 2 - Math.PI / 2;
+                const x = cx + Math.cos(angle) * r;
+                const y = cy + Math.sin(angle) * r;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+        }
+
+        for (let i = 0; i < axes; i++) {
+            const angle = (i / axes) * Math.PI * 2 - Math.PI / 2;
+            ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+            ctx.stroke();
+
+            const labelX = cx + Math.cos(angle) * (radius + 25);
+            const labelY = cy + Math.sin(angle) * (radius + 25);
+            ctx.fillStyle = '#bdc3c7';
+            ctx.font = '12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(labels[i], labelX, labelY);
+        }
+
+        const normalizeValue = (entry) => {
+            const yieldScore = Math.min(Math.log10(entry.yield_kg_per_hour + 1) / 4, 1);
+            const effScore = 1 - Math.min(entry.energy_consumption_kwh_per_ton / 150, 1);
+            const breakScore = Math.min(entry.breakage_rate, 1);
+            const costScore = 1 - Math.min(entry.cost_per_ton / 50, 1);
+            const reliability = entry.era === '古代' ? 0.9 : 0.7;
+            return [yieldScore, effScore, breakScore, costScore, reliability];
+        };
+
+        entries.forEach((entry, idx) => {
+            const values = normalizeValue(entry);
+            ctx.strokeStyle = colors[idx % colors.length];
+            ctx.fillStyle = colors[idx % colors.length] + '33';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let i = 0; i <= axes; i++) {
+                const angle = (i / axes) * Math.PI * 2 - Math.PI / 2;
+                const v = values[i % axes];
+                const x = cx + Math.cos(angle) * radius * v;
+                const y = cy + Math.sin(angle) * radius * v;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+        });
+
+        let legendY = 20;
+        const legendX = w - 20;
+        entries.forEach((entry, idx) => {
+            ctx.font = '11px sans-serif';
+            const textW = ctx.measureText(entry.equipment_name).width;
+            const x = legendX - textW;
+            ctx.fillStyle = colors[idx % colors.length];
+            ctx.fillRect(x - 20, legendY, 12, 12);
+            ctx.fillStyle = '#e4e4e4';
+            ctx.textAlign = 'right';
+            ctx.fillText(entry.equipment_name, x - 5, legendY + 10);
+            legendY += 22;
+        });
+    }
+
+    generateMockParallelResult(millCount, gap, speed, stoneType, feedRate) {
+        const stoneEff = { granite: 1.0, sandstone: 1.25, limestone: 0.9, basalt: 1.1 }[stoneType] || 1.0;
+        const speedFactor = Math.min(speed / 20, 1.5);
+        const gapFactor = Math.max(0.2, 2 / Math.max(gap, 0.5));
+        const breakage = 0.25 * stoneEff * speedFactor * gapFactor;
+        const actualBreakage = Math.min(breakage, 0.85);
+
+        const perMillCapacity = 0.5 + actualBreakage * 1.5;
+        const totalTph = perMillCapacity * millCount;
+        const feedTph = feedRate / 1000;
+        const utilization = Math.min(feedTph / totalTph, 1);
+
+        const efficiencyFactor = Math.max(0.7, 1 - (millCount - 1) * 0.03);
+
+        const optimum = feedTph > 0 ? Math.ceil(feedTph / perMillCapacity * 1.1) : millCount;
+
+        const dist = [
+            actualBreakage * 0.4,
+            actualBreakage * 0.6,
+            (1 - actualBreakage) * 0.3,
+            (1 - actualBreakage) * 0.25,
+            (1 - actualBreakage) * 0.25,
+            (1 - actualBreakage) * 0.2
+        ];
+        const sum = dist.reduce((a, b) => a + b, 0);
+        for (let i = 0; i < dist.length; i++) dist[i] /= sum;
+
+        let recommendation = '石碾数量配置合理';
+        if (millCount < optimum) recommendation = '建议增加石碾数量以提高产能';
+        else if (millCount > optimum + 1) recommendation = '当前石碾数量偏多，建议减少以降低成本';
+
+        return {
+            mill_count: millCount,
+            total_throughput_tph: totalTph.toFixed(2),
+            avg_breakage_rate: actualBreakage,
+            avg_yield: perMillCapacity * 1000,
+            total_energy_kwh: 3.5 * millCount,
+            specific_energy_kwh_per_ton: (3.5 * millCount / totalTph).toFixed(2),
+            efficiency_factor: efficiencyFactor,
+            combined_distribution: dist,
+            capacity_utilization: utilization,
+            optimum_mill_count: optimum,
+            recommendation
+        };
+    }
+
+    initParallelCalculation() {
+        const sliders = [
+            { id: 'parallel-count', valueId: 'parallel-count-value' },
+            { id: 'parallel-gap', valueId: 'parallel-gap-value' },
+            { id: 'parallel-speed', valueId: 'parallel-speed-value' },
+            { id: 'parallel-feed', valueId: 'parallel-feed-value' }
+        ];
+        sliders.forEach(s => {
+            const slider = document.getElementById(s.id);
+            const valueSpan = document.getElementById(s.valueId);
+            if (slider && valueSpan) {
+                slider.addEventListener('input', (e) => {
+                    valueSpan.textContent = e.target.value;
+                    this.refreshParallelCalculation();
+                });
+            }
+        });
+
+        const stoneSelect = document.getElementById('parallel-stone');
+        if (stoneSelect) {
+            stoneSelect.addEventListener('change', () => this.refreshParallelCalculation());
+        }
+
+        const btn = document.getElementById('btn-calc-parallel');
+        if (btn) {
+            btn.addEventListener('click', () => this.refreshParallelCalculation());
+        }
+    }
+
+    async refreshParallelCalculation() {
+        const millCount = parseInt(document.getElementById('parallel-count')?.value || '3');
+        const gap = parseFloat(document.getElementById('parallel-gap')?.value || '2');
+        const speed = parseFloat(document.getElementById('parallel-speed')?.value || '15');
+        const stoneType = document.getElementById('parallel-stone')?.value || 'granite';
+        const feedRate = parseFloat(document.getElementById('parallel-feed')?.value || '1000');
+
+        try {
+            const result = await api.calculateParallel({
+                mill_count: millCount,
+                target_gap: gap,
+                target_speed: speed,
+                stone_type: stoneType,
+                feed_rate_kg_per_hour: feedRate
+            });
+            if (result.success && result.data) {
+                this.renderParallelResult(result.data);
+            } else {
+                this.renderParallelResult(this.generateMockParallelResult(millCount, gap, speed, stoneType, feedRate));
+            }
+        } catch (error) {
+            this.renderParallelResult(this.generateMockParallelResult(millCount, gap, speed, stoneType, feedRate));
+        }
+    }
+
+    renderParallelResult(data) {
+        document.getElementById('parallel-throughput').textContent = data.total_throughput_tph;
+        document.getElementById('parallel-breakage').textContent = (data.avg_breakage_rate * 100).toFixed(1);
+        document.getElementById('parallel-energy').textContent = data.specific_energy_kwh_per_ton;
+        document.getElementById('parallel-utilization').textContent = (data.capacity_utilization * 100).toFixed(1);
+        document.getElementById('parallel-efficiency').textContent = (data.efficiency_factor * 100).toFixed(1);
+        document.getElementById('parallel-optimum').textContent = data.optimum_mill_count;
+
+        const recBox = document.getElementById('parallel-recommendation');
+        if (recBox) {
+            recBox.textContent = data.recommendation;
+        }
+
+        const canvas = document.getElementById('parallel-dist-chart');
+        if (canvas && data.combined_distribution) {
+            if (!this.charts.parallelDist) {
+                this.charts.parallelDist = new GrainChart('parallel-dist-chart');
+            }
+            this.charts.parallelDist.setData(data.combined_distribution);
+            this.charts.parallelDist.draw();
+        }
+
+        this._drawParallelCurve(data);
+    }
+
+    _drawParallelCurve(data) {
+        const canvas = document.getElementById('parallel-curve-chart');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = rect.width * window.devicePixelRatio;
+        canvas.height = rect.height * window.devicePixelRatio;
+        ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        const w = rect.width;
+        const h = rect.height;
+
+        ctx.clearRect(0, 0, w, h);
+
+        const padding = { top: 30, right: 20, bottom: 40, left: 60 };
+        const chartW = w - padding.left - padding.right;
+        const chartH = h - padding.top - padding.bottom;
+
+        const maxCount = Math.max(20, data.mill_count * 2);
+        const perMill = data.total_throughput_tph / data.mill_count;
+
+        const points = [];
+        for (let i = 1; i <= maxCount; i++) {
+            const eff = Math.max(0.7, 1 - (i - 1) * 0.03);
+            points.push({ count: i, throughput: perMill * i * eff });
+        }
+
+        const maxThroughput = points[points.length - 1].throughput;
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 5; i++) {
+            const y = padding.top + (chartH / 5) * i;
+            ctx.beginPath();
+            ctx.moveTo(padding.left, y);
+            ctx.lineTo(w - padding.right, y);
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(255,255,255,0.5)';
+            ctx.font = '11px sans-serif';
+            ctx.textAlign = 'right';
+            const val = (maxThroughput * (5 - i) / 5).toFixed(1);
+            ctx.fillText(val + ' t/h', padding.left - 8, y + 4);
+        }
+
+        ctx.beginPath();
+        points.forEach((p, i) => {
+            const x = padding.left + (p.count / maxCount) * chartW;
+            const y = padding.top + chartH - (p.throughput / maxThroughput) * chartH;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = '#f39c12';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        const currentX = padding.left + (data.mill_count / maxCount) * chartW;
+        const currentY = padding.top + chartH - (data.total_throughput_tph / maxThroughput) * chartH;
+        ctx.beginPath();
+        ctx.arc(currentX, currentY, 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#e74c3c';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255,255,255,0.6)';
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'center';
+        for (let i = 0; i <= 4; i++) {
+            const count = Math.floor(maxCount * i / 4);
+            const x = padding.left + (count / maxCount) * chartW;
+            ctx.fillText(count + '台', x, h - padding.bottom + 20);
+        }
+
+        ctx.fillStyle = '#bdc3c7';
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('石碾数量 (台)', w / 2, h - 10);
+    }
+
+    initInteractive3D() {
+        if (this.interactive3D) return;
+        const container = document.getElementById('interactive-three-container');
+        if (!container) return;
+
+        this.interactive3D = {
+            roller3d: new StoneRoller3D('interactive-three-container'),
+            particles: null,
+            state: {
+                gap: 2.0,
+                speed: 15,
+                stone: 'granite',
+                grain: 'wheat',
+                distribution: [0.05, 0.10, 0.20, 0.30, 0.25, 0.10],
+                breakageRate: 0.2,
+                yield: 8.5,
+                time: 0
+            },
+            running: false,
+            animId: null
+        };
+
+        setTimeout(() => {
+            if (this.interactive3D?.roller3d) {
+                this.interactive3D.roller3d.onResize();
+                this.interactive3D.roller3d.setRollerSpeed(15);
+            }
+        }, 200);
+
+        this._startInteractiveSimulation();
+    }
+
+    _startInteractiveSimulation() {
+        if (this.interactive3D?.running) return;
+        this.interactive3D.running = true;
+
+        const tick = () => {
+            if (!this.interactive3D?.running) return;
+
+            const st = this.interactive3D.state;
+            const stoneEff = { granite: 1.0, sandstone: 1.25, limestone: 0.9, basalt: 1.1 }[st.stone] || 1.0;
+            const speedFactor = Math.min(st.speed / 20, 1.5);
+            const gapFactor = Math.max(0.2, 2 / Math.max(st.gap, 0.5));
+            const breakPerTick = 0.005 * stoneEff * speedFactor * gapFactor;
+
+            const newDist = [...st.distribution];
+            for (let i = newDist.length - 1; i > 0; i--) {
+                const broken = newDist[i] * Math.min(breakPerTick * (i + 1) / 6, 0.3);
+                newDist[i] -= broken;
+                const targetBin = Math.max(0, i - 1 - Math.floor(Math.random() * 2));
+                newDist[targetBin] += broken;
+            }
+
+            const sum = newDist.reduce((a, b) => a + b, 0);
+            for (let i = 0; i < newDist.length; i++) newDist[i] /= sum;
+
+            st.distribution = newDist;
+            st.breakageRate = newDist[0] + newDist[1];
+            st.yield = 3 + st.breakageRate * 12;
+            st.time += 0.05;
+
+            this._updateInteractiveUI();
+
+            this.interactive3D.animId = requestAnimationFrame(tick);
+        };
+
+        this.interactive3D.animId = requestAnimationFrame(tick);
+    }
+
+    _updateInteractiveUI() {
+        const st = this.interactive3D?.state;
+        if (!st) return;
+
+        const fineEl = document.getElementById('inter-fine');
+        if (fineEl) fineEl.textContent = (st.breakageRate * 100).toFixed(1) + '%';
+        const yieldEl = document.getElementById('inter-yield');
+        if (yieldEl) yieldEl.textContent = st.yield.toFixed(1) + ' kg/h';
+        const timeEl = document.getElementById('inter-time');
+        if (timeEl) timeEl.textContent = st.time.toFixed(1) + ' s';
+
+        if (this.charts.interDist && st.distribution) {
+            this.charts.interDist.setData(st.distribution);
+            this.charts.interDist.draw();
+        }
+    }
+
+    initInteractiveExperience() {
+        const gapSlider = document.getElementById('inter-gap');
+        const gapValue = document.getElementById('inter-gap-value');
+        if (gapSlider && gapValue) {
+            gapSlider.addEventListener('input', (e) => {
+                gapValue.textContent = e.target.value;
+                if (this.interactive3D) {
+                    this.interactive3D.state.gap = parseFloat(e.target.value);
+                }
+            });
+        }
+
+        const speedSlider = document.getElementById('inter-speed');
+        const speedValue = document.getElementById('inter-speed-value');
+        if (speedSlider && speedValue) {
+            speedSlider.addEventListener('input', (e) => {
+                speedValue.textContent = e.target.value;
+                const speed = parseFloat(e.target.value);
+                if (this.interactive3D) {
+                    this.interactive3D.state.speed = speed;
+                    if (this.interactive3D.roller3d) {
+                        this.interactive3D.roller3d.setRollerSpeed(speed);
+                    }
+                }
+            });
+        }
+
+        const stoneSelect = document.getElementById('inter-stone');
+        if (stoneSelect) {
+            stoneSelect.addEventListener('change', (e) => {
+                if (this.interactive3D) {
+                    this.interactive3D.state.stone = e.target.value;
+                }
+            });
+        }
+
+        const grainSelect = document.getElementById('inter-grain');
+        if (grainSelect) {
+            grainSelect.addEventListener('change', (e) => {
+                if (this.interactive3D) {
+                    this.interactive3D.state.grain = e.target.value;
+                }
+            });
+        }
+
+        const addBtn = document.getElementById('btn-inter-add');
+        if (addBtn) {
+            addBtn.addEventListener('click', () => {
+                if (this.interactive3D) {
+                    this.interactive3D.state.distribution = [0.05, 0.10, 0.20, 0.30, 0.25, 0.10];
+                    this.interactive3D.state.time = 0;
+                    this.showToast('已添加新谷物', 'success');
+                }
+            });
+        }
+
+        const resetBtn = document.getElementById('btn-inter-reset');
+        if (resetBtn) {
+            resetBtn.addEventListener('click', () => {
+                if (this.interactive3D) {
+                    this.interactive3D.state = {
+                        gap: 2.0,
+                        speed: 15,
+                        stone: 'granite',
+                        grain: 'wheat',
+                        distribution: [0.05, 0.10, 0.20, 0.30, 0.25, 0.10],
+                        breakageRate: 0.2,
+                        yield: 8.5,
+                        time: 0
+                    };
+                    document.getElementById('inter-gap').value = 2;
+                    document.getElementById('inter-gap-value').textContent = '2.0';
+                    document.getElementById('inter-speed').value = 15;
+                    document.getElementById('inter-speed-value').textContent = '15';
+                    document.getElementById('inter-stone').value = 'granite';
+                    document.getElementById('inter-grain').value = 'wheat';
+                    if (this.interactive3D.roller3d) {
+                        this.interactive3D.roller3d.setRollerSpeed(15);
+                    }
+                    this.showToast('已重置', 'info');
+                }
+            });
+        }
+
+        this.charts.interDist = new GrainChart('inter-dist-chart');
+        if (this.charts.interDist) {
+            this.charts.interDist.setData([0.05, 0.10, 0.20, 0.30, 0.25, 0.10]);
+            this.charts.interDist.draw();
+        }
     }
 }
 
